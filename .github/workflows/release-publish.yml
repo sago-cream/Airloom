@@ -47,7 +47,5 @@ jobs:
   homebrew:
     needs: publish
     uses: ./.github/workflows/homebrew.yml
-    secrets:
-      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
     with:
       tag: ${{ needs.publish.outputs.tag }}
