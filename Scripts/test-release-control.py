@@ -50,6 +50,17 @@ class ReleaseControlTests(unittest.TestCase):
             release.publish("123", "1", self.dir)
             self.assertTrue(any(call.args[:3] == ("gh", "release", "edit") for call in command.call_args_list))
 
+    def test_only_verified_candidate_workflow_is_accepted(self):
+        repo = "owner/app"
+        run = {"conclusion": "success", "run_attempt": 1, "event": "workflow_dispatch",
+               "repository": {"full_name": repo}, "path": ".github/workflows/release-candidate.yml"}
+        with patch.dict(os.environ, {"GITHUB_REPOSITORY": repo}), patch.object(release, "cmd", return_value=json.dumps(run)):
+            self.assertEqual(release.verify_run("123", "1"), run)
+        run["path"] = ".github/workflows/release.yml"
+        with patch.dict(os.environ, {"GITHUB_REPOSITORY": repo}), patch.object(release, "cmd", return_value=json.dumps(run)):
+            with self.assertRaisesRegex(SystemExit, "successful release candidate"):
+                release.verify_run("123", "1")
+
     def test_publish_exact_bytes(self):
         self.publish()
         self.assertEqual(self.output.read_text(), "tag=v1.2.3\n")

@@ -1,5 +1,7 @@
 # Releasing Airloom
 
+The original Release workflow remains available. For optional verified-candidate publication after setup, see the [verified release workflow](../release/README.md).
+
 Airloom follows the native release patterns used by the local Comux and SagoType apps: universal Developer ID builds, hardened runtime, Apple notarization, stapling, Gatekeeper verification, and a draft before optional publication. Sparkle 2.10.0 signs each update archive with Airloom's dedicated Ed25519 key.
 
 ## GitHub setup
@@ -27,7 +29,16 @@ Signing material is imported into a temporary runner keychain and removed in an 
 
 ## Make a release
 
-Follow the [reviewed preparation, candidate and publication workflow](../release/README.md).
+1. Update `VERSION` through a PR, squash-merge it, and pass the Check workflow on `main`.
+2. Create and push an immutable version tag on that commit.
+3. Dispatch Release from that tag. `publish` defaults to `false`.
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+gh workflow run release.yml --repo sago-cream/Airloom --ref v1.0.0 \
+  -f tag=v1.0.0 -F publish=false
+```
 
 The workflow builds both architectures and a signed, immutable screen-saver helper. No user's video or settings ship in the app. `CFBundleVersion` uses the release workflow's increasing run number. The candidate ZIP, commit, version, build number, SHA-256 digest, and Apple submission ID are preserved in the `notarization-candidate` artifact for 30 days.
 
@@ -40,7 +51,13 @@ After Apple accepts the candidate, the workflow validates its identity, version,
 
 The signature is independently verified using CryptoKit and the key embedded in the submitted app. Assets are attached to a draft. Existing public releases cannot be overwritten.
 
-Test the draft ZIP, then dispatch Release publication with the successful candidate run ID and attempt. Publishing makes the feed available at `https://github.com/sago-cream/Airloom/releases/latest/download/appcast.xml`. That URL is unavailable until the first release is published. Future versions retain the same app identifier, signing team, feed URL, and Sparkle key.
+Review the draft and install its ZIP before publishing. Publish the verified draft with:
+
+```sh
+gh release edit v1.0.0 --repo sago-cream/Airloom --draft=false --latest
+```
+
+Alternatively set `publish=true` when dispatching the release workflow. Publishing makes the feed available at `https://github.com/sago-cream/Airloom/releases/latest/download/appcast.xml`. That URL is unavailable until the first release is published. Future versions retain the same app identifier, signing team, feed URL, and Sparkle key.
 
 ## Resume Apple's pending processing
 
@@ -48,7 +65,7 @@ If Apple is still processing after five minutes, the workflow saves the original
 
 ```sh
 gh workflow run release.yml --repo sago-cream/Airloom --ref v1.0.0 \
-  -f tag=v1.0.0 -f resume_run_id=PREVIOUS_RUN_ID
+  -f tag=v1.0.0 -f resume_run_id=PREVIOUS_RUN_ID -F publish=false
 ```
 
 Resume verifies the source workflow and commit, checks the archive digest and metadata, and reuses the same Apple submission. It does not rebuild or re-sign. If the artifact expires, make a fresh submission from the same immutable tag with a new run; never move an existing release tag.
@@ -73,7 +90,7 @@ The cask lives in `sago-cream/homebrew-tap`, alongside Comux, Sago Drop, and Han
 
 The `distribution` environment has one secret, `HOMEBREW_TAP_TOKEN`, with access to update that tap. Its deployment policies permit protected `main` and version tags; Apple signing credentials stay in the separate `release` environment.
 
-Publishing through Release publication calls the reusable Homebrew workflow after assets are verified and publication succeeds. Publishing through GitHub's UI triggers it on `release.published`. Both paths use the same publisher, and updates are idempotent. The explicit call is necessary because publishing with `GITHUB_TOKEN` does not trigger another release-event workflow.
+Publishing through Release calls the reusable Homebrew workflow after assets are verified and publication succeeds. Publishing through GitHub's UI triggers it on `release.published`. Both paths use the same publisher, and updates are idempotent. The explicit call is necessary because publishing with `GITHUB_TOKEN` does not trigger another release-event workflow.
 
 The publisher downloads the ZIP, appcast, and checksums, verifies their hashes and Sparkle signature against Airloom's committed public key, checks the embedded app identity/version, and updates only `Casks/airloom.rb`. Drafts, prereleases, non-latest releases, downgrades, and a changed checksum for an already-published version are rejected.
 

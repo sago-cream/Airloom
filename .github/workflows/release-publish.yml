@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       candidate_run:
-        description: Successful Release workflow run with the tested assets
+        description: Successful Verified release candidate run with the tested assets
         required: true
         type: string
       candidate_attempt:

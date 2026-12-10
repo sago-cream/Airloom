@@ -93,7 +93,7 @@ def start():
         else:
             cmd("git", "tag", tag, head)
         cmd("git", "push", "origin", f"refs/tags/{tag}")
-    print(cmd("gh", "workflow", "run", "release.yml", "--ref", tag, "-f", f"tag={tag}"))
+    print(cmd("gh", "workflow", "run", "release-candidate.yml", "--ref", tag, "-f", f"tag={tag}"))
     print(f"Candidate requested for {tag}; monitor the run and resume pending notarization if needed.")
 
 
@@ -142,7 +142,7 @@ def verify_run(run_id, attempt):
     require(run_id.isdecimal() and attempt.isdecimal(), "Choose candidate run and attempt")
     repo = os.environ["GITHUB_REPOSITORY"]
     run = json.loads(cmd("gh", "api", f"repos/{repo}/actions/runs/{run_id}"))
-    require(run["conclusion"] == "success" and str(run["run_attempt"]) == attempt and run["path"].split("@")[0] == ".github/workflows/release.yml" and run["event"] == "workflow_dispatch" and run["repository"]["full_name"] == repo, "Select a successful release candidate workflow from this repository")
+    require(run["conclusion"] == "success" and str(run["run_attempt"]) == attempt and run["path"].split("@")[0] == ".github/workflows/release-candidate.yml" and run["event"] == "workflow_dispatch" and run["repository"]["full_name"] == repo, "Select a successful release candidate workflow from this repository")
     return run
 
 
