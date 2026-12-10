@@ -8,10 +8,6 @@ on:
       resume_run_id:
         description: Previous release run with a pending notarization candidate
         required: false
-      publish:
-        description: Publish the verified draft release
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
@@ -22,8 +18,6 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     environment: release
-    outputs:
-      assets_ready: ${{ steps.package.outputs.assets != '' }}
     permissions:
       contents: write
       actions: read
@@ -69,7 +63,10 @@ jobs:
           assert run['head_sha'] == subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(), 'Resume the same commit; dispatch the workflow from the release tag'
           PY
           fi
+      - name: Validate reviewed release preparation
+        run: python3 Scripts/release-control.py check-tag "$RELEASE_TAG"
       - run: swift package resolve
+      - run: zsh Scripts/test.sh --menu
       - name: Import signing material
         env:
           CERTIFICATE_BASE64: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
@@ -134,9 +131,19 @@ jobs:
           [[ "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" == true ]]
           [[ "$(git ls-remote origin "refs/tags/$RELEASE_TAG" "refs/tags/$RELEASE_TAG^{}" | tail -1 | cut -f1)" == "$(git rev-parse HEAD)" ]]
           gh release upload "$RELEASE_TAG" "$ASSETS/Airloom-${RELEASE_TAG#v}.zip" "$ASSETS/appcast.xml" "$ASSETS/SHA256SUMS" "$ASSETS/airloom.rb" --clobber
-      - name: Publish verified release
-        if: inputs.publish && steps.package.outputs.assets != ''
-        run: gh release edit "$RELEASE_TAG" --draft=false --latest
+      - name: Seal verified release assets
+        if: steps.package.outputs.assets != ''
+        env:
+          ASSETS: ${{ steps.package.outputs.assets }}
+        run: python3 Scripts/release-control.py seal "$RELEASE_TAG" "$ASSETS" "$RUNNER_TEMP/verified-release"
+      - uses: actions/upload-artifact@v4
+        if: steps.package.outputs.assets != ''
+        with:
+          name: verified-release
+          overwrite: true
+          path: ${{ runner.temp }}/verified-release
+          retention-days: 90
+          if-no-files-found: error
       - name: Report pending notarization
         if: steps.package.outputs.pending == 'true'
         run: |
@@ -152,11 +159,3 @@ jobs:
           for name in ('sparkle.key', 'keychain-password', 'developer-id.p12'):
               (p / name).unlink(missing_ok=True)
           PY
-  homebrew:
-    needs: release
-    if: inputs.publish && needs.release.outputs.assets_ready == 'true'
-    uses: ./.github/workflows/homebrew.yml
-    secrets:
-      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-    with:
-      tag: ${{ inputs.tag }}
