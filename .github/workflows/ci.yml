@@ -11,6 +11,7 @@ jobs:
       - uses: maxim-lobanov/setup-xcode@1242409711ff5721add51979e9e11e23ebb7e5a4 # v1
         with:
           xcode-version: "26.6"
+      - run: python3 Scripts/test-release-control.py
       - run: swift package resolve
       - run: zsh Scripts/test.sh --menu
       - run: UNIVERSAL=1 zsh Scripts/build.sh

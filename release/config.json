@@ -1,0 +1,8 @@
+{
+  "assets": [
+    "Airloom-{version}.zip",
+    "appcast.xml",
+    "SHA256SUMS",
+    "airloom.rb"
+  ]
+}

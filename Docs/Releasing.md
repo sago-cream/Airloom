@@ -1,5 +1,7 @@
 # Releasing Airloom
 
+The original Release workflow remains available. For optional verified-candidate publication after setup, see the [verified release workflow](../release/README.md).
+
 Airloom follows the native release patterns used by the local Comux and SagoType apps: universal Developer ID builds, hardened runtime, Apple notarization, stapling, Gatekeeper verification, and a draft before optional publication. Sparkle 2.10.0 signs each update archive with Airloom's dedicated Ed25519 key.
 
 ## GitHub setup
