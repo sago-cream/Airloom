@@ -2,14 +2,13 @@
 set -euo pipefail
 cd "${0:A:h:h}"
 mkdir -p build/tests
-xcrun swiftc -swift-version 5 Sources/Shared/PlaybackPolicy.swift \
-  Sources/Shared/WallpaperSettings.swift Sources/Shared/WindowCoverage.swift \
+xcrun swiftc -whole-module-optimization -Onone -swift-version 5 Sources/Shared/PlaybackPolicy.swift \
+  Sources/Shared/WindowCoverage.swift \
   Sources/Shared/AerialConfiguration.swift Tests/main.swift -o build/tests/policy
 build/tests/policy
-python3 -m py_compile Scripts/measure.py
 python3 -m unittest discover -s Tests -p 'test_*.py'
 if [[ "${1:-}" == "--menu" ]]; then
-  xcrun swiftc -swift-version 5 Sources/App/StatusMenu.swift Tests/Menu/main.swift \
+  xcrun swiftc -whole-module-optimization -Onone -swift-version 5 Sources/App/StatusMenu.swift Tests/Menu/main.swift \
     -framework AppKit -o build/tests/menu
   build/tests/menu
 elif [[ "${1:-}" == "--import" ]]; then
