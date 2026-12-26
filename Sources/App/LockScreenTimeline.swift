@@ -1,7 +1,7 @@
 import AVFoundation
 import Darwin
 
-/// Samples the system renderer during a lock, with an unlock fallback for very short locks.
+/// Samples the system renderer during a lock.
 /// There is no persistent helper or polling timer.
 enum LockScreenTimeline {
     static func resolve(media: URL) async -> PlaybackTimeline? {

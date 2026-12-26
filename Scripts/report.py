@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Create a self-contained report from the recorded, matched playback measurements."""
-import html
 import json
 from pathlib import Path
 

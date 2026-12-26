@@ -182,9 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !lockScreenBusy, !importing, var updated = settings else { return }
         lockScreenBusy = true
         lockScreenError = ""
-        lockScreenItem?.isEnabled = false
         updateState()
-        writeDiagnostics()
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
@@ -203,8 +201,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.showError(error.localizedDescription)
             }
             self.lockScreenBusy = false
-            self.lockScreenItem?.isEnabled = true
-            self.lockScreenItem?.state = self.settings?.lockScreenSlotID != nil ? .on : .off
             self.updateState()
             self.releaseTemporaryMemory()
         }
@@ -241,7 +237,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func importSource(_ source: URL) {
         guard !importing, let previous = settings else { return }
         importing = true
-        importItem?.isEnabled = false
         updateState()
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -267,7 +262,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.showError(error.localizedDescription)
             }
             self.importing = false
-            self.importItem?.isEnabled = true
             self.updateState()
             self.releaseTemporaryMemory()
         }

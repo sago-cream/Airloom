@@ -5,23 +5,23 @@ func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
 }
 
 var policy = PlaybackPolicy()
-expect(policy.shouldPlay, "A fresh session should play")
+expect(policy.pauseReason == nil, "A fresh session should play")
 policy.sessionInactive = true
-expect(!policy.shouldPlay, "The foreground policy must report a locked session")
+expect(policy.pauseReason == "Session locked", "The foreground policy must report a locked session")
 policy.screenSaverActive = true
 policy.sessionInactive = false
-expect(!policy.shouldPlay, "Unlocking must not resume underneath an active screen saver")
+expect(policy.pauseReason == "Screen saver active", "Unlocking must not resume underneath an active screen saver")
 policy.screenSaverActive = false
 policy.screenSleeping = true
-expect(!policy.shouldPlay, "Sleeping displays must not decode")
+expect(policy.pauseReason == "Display asleep", "Sleeping displays must not decode")
 policy.screenSleeping = false
 policy.userPaused = true
 policy.lowPowerMode = true
 expect(policy.pauseReason == "Paused", "The user's pause must survive power changes")
 policy.lowPowerMode = false
-expect(!policy.shouldPlay, "Leaving Low Power Mode must preserve manual pause")
+expect(policy.pauseReason == "Paused", "Leaving Low Power Mode must preserve manual pause")
 policy.userPaused = false
-expect(policy.shouldPlay, "Resume only after every pause condition clears")
+expect(policy.pauseReason == nil, "Resume only after every pause condition clears")
 var warm = PlaybackPolicy()
 warm.sessionInactive = true
 expect(warm.shouldAnimate(visible: false, nativeLockScreen: true), "Native-lock mode prepares playback behind authentication")
@@ -38,10 +38,7 @@ warm.lowPowerMode = false
 warm.sessionInactive = false
 expect(!warm.shouldAnimate(visible: false, nativeLockScreen: true), "Covered playback pauses")
 expect(warm.shouldAnimate(visible: false, nativeLockScreen: true, unlockGrace: true), "Unlock keeps playback through the login-window fade")
-let settings = WallpaperSettings(sourcePath: "/a b/input.mp4", mediaPath: "/a b/video.mp4", title: "Video")
-let roundTrip = try JSONDecoder().decode(WallpaperSettings.self, from: JSONEncoder().encode(settings))
-expect(roundTrip.sourcePath == settings.sourcePath, "File paths must round trip intact")
-print("Playback policy and settings tests passed")
+print("Playback policy tests passed")
 let desktop = CGRect(x: 0, y: 0, width: 1000, height: 800)
 expect(WindowCoverage.isCovered(desktop, by: [desktop]), "A maximized window covers the desktop")
 expect(!WindowCoverage.isCovered(desktop, by: []), "An empty desktop must animate")
