@@ -30,4 +30,6 @@ jobs:
         run: |
           python3 Scripts/check-bundle.py build/Airloom.app
           bash -n Scripts/release.sh
-          zsh -n Scripts/build.sh Scripts/install.sh Scripts/test.sh
+          for script in Scripts/build.sh Scripts/install.sh Scripts/test.sh; do
+            zsh -n "$script"
+          done
