@@ -38,7 +38,11 @@ warm.lowPowerMode = false
 warm.sessionInactive = false
 expect(!warm.shouldAnimate(visible: false, nativeLockScreen: true), "Covered playback pauses")
 expect(warm.shouldAnimate(visible: false, nativeLockScreen: true, unlockGrace: true), "Unlock keeps playback through the login-window fade")
-print("Playback policy tests passed")
+let persisted = Data(#"{"sourcePath":"/a b/input.mp4","mediaPath":"/a b/video.mp4","title":"Video","pauseInLowPowerMode":true,"previousDesktopImages":{}}"#.utf8)
+let settings = try JSONDecoder().decode(WallpaperSettings.self, from: persisted)
+let roundTrip = try JSONDecoder().decode(WallpaperSettings.self, from: JSONEncoder().encode(settings))
+expect(roundTrip.sourcePath == "/a b/input.mp4" && roundTrip.mediaPath == "/a b/video.mp4", "File paths must round trip intact")
+print("Playback policy and settings tests passed")
 let desktop = CGRect(x: 0, y: 0, width: 1000, height: 800)
 expect(WindowCoverage.isCovered(desktop, by: [desktop]), "A maximized window covers the desktop")
 expect(!WindowCoverage.isCovered(desktop, by: []), "An empty desktop must animate")
