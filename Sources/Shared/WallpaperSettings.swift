@@ -6,7 +6,6 @@ struct WallpaperSettings: Codable {
     static let supportURL = URL(fileURLWithPath: NSHomeDirectoryForUser(NSUserName()) ?? NSHomeDirectory())
         .appendingPathComponent("Library/Application Support/Torii", isDirectory: true)
     static let settingsURL = supportURL.appendingPathComponent("settings.json")
-    static let mediaURL = supportURL.appendingPathComponent("Media/Wallpaper.mp4")
     static let posterURL = supportURL.appendingPathComponent("Media/Poster.jpg")
 
     var sourcePath: String

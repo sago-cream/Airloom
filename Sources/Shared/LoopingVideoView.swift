@@ -20,7 +20,6 @@ final class LoopingVideoView: NSView {
     private(set) var loadGeneration = 0
     private(set) var presented = false
     private(set) var timelineError: Double?
-    var fadeInDuration: Double = 0
     private var resumeTimeline: PlaybackTimeline?
     private var presentationDeadline: Double?
     private var presentationScheduled = false
@@ -153,13 +152,6 @@ final class LoopingVideoView: NSView {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             playerLayer.opacity = 1
-            if fadeInDuration > 0 {
-                let fade = CABasicAnimation(keyPath: "opacity")
-                fade.fromValue = 0
-                fade.toValue = 1
-                fade.duration = fadeInDuration
-                playerLayer.add(fade, forKey: "handoff")
-            }
             CATransaction.commit()
             presented = true
             setPlaceholder(nil)
