@@ -189,7 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if enabled {
                     updated.lockScreenSlotID = try await LockScreenInstaller.install(settings: updated)
                 } else {
-                    try LockScreenInstaller.restore()
+                    try LockScreenInstaller.restore(required: updated.lockScreenSlotID != nil)
                     updated.lockScreenSlotID = nil
                 }
                 try updated.save()

@@ -32,3 +32,5 @@ elif [[ "${1:-}" == "--memory" ]]; then
     -framework AppKit -framework AVFoundation -o build/tests/memory
   build/tests/memory
 fi
+xcrun swiftc -swift-version 5 Sources/App/LockScreenBackup.swift Tests/Recovery/main.swift -o build/tests/recovery
+build/tests/recovery
