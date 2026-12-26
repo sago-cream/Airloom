@@ -12,7 +12,6 @@ final class DesktopController {
         let window: NSWindow
         let video: LoopingVideoView
         let screenID: String
-        var resumeSeconds: Double = 0
 
         init(window: NSWindow, video: LoopingVideoView, screenID: String) {
             self.window = window
@@ -259,7 +258,7 @@ final class DesktopController {
         for surface in surfaces {
             if surface.video.player == nil {
                 surface.video.setPlaying(false)
-                surface.video.load(url: URL(fileURLWithPath: settings.mediaPath), resumeAt: surface.resumeSeconds)
+                surface.video.load(url: URL(fileURLWithPath: settings.mediaPath))
             }
             surface.video.setPlaying(policy.shouldAnimate(visible: isVisible(surface),
                 nativeLockScreen: settings.lockScreenSlotID != nil, unlockGrace: Date() < unlockGraceUntil))
@@ -333,7 +332,7 @@ final class DesktopController {
             "native_clock_sample": nativeClock.map { ["media_seconds": $0.mediaSeconds, "host_seconds": $0.hostSeconds, "rate": $0.rate] } ?? [:],
             "displays": surfaces.map { surface -> [String: Any] in
                 let player = surface.video.player
-                let time = player?.currentTime().seconds ?? surface.resumeSeconds
+                let time = player?.currentTime().seconds ?? 0
                 var info: [String: Any] = [
                     "id": surface.screenID,
                     "rate": player?.rate ?? 0,

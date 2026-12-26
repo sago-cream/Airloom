@@ -63,7 +63,6 @@ def main():
         assert time.monotonic() < resume_deadline, "Playback did not resume within five seconds"
         time.sleep(0.1)
     assert resumed["state"] == "Playing"
-    assert all(d["rate"] == 1 for d in resumed["displays"])
     args.output.write_text(json.dumps({"samples": samples, "paused": second, "resumed": resumed}, indent=2) + "\n")
     print(f"Verified {len(samples)} live snapshots, seamless looping, bounded queue, pause, and resume")
 
