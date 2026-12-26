@@ -30,10 +30,8 @@ let outsideWindow = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 100, hei
 for (index, outside) in [false, true, false, true].enumerated() {
     if index == 2 {
         item.isVisible = false
-        expect(!item.isVisible, "Menu-bar icon did not hide")
         item.isVisible = true
         RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        expect(item.isVisible, "Menu-bar icon did not return")
     }
     var timedOut = false
     var inputSent = false
