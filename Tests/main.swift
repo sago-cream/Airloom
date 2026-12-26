@@ -75,3 +75,35 @@ do {
     fatalError("Invalid asset IDs must be rejected")
 } catch {}
 print("Native aerial selection and selective restore tests passed")
+
+// A display above and to the left of the primary has negative Quartz coordinates.
+let upperLeft = CGRect(x: -1000, y: -800, width: 1000, height: 800)
+let leftTile = CGRect(x: -1100, y: -800, width: 600, height: 800)
+for gap in [4.75, 5.0, 5.25] {
+    let rightTile = CGRect(x: -500 + gap, y: -800, width: 600, height: 800)
+    let windows = [leftTile, desktop, rightTile]
+    for order in [windows, Array(windows.reversed())] {
+        expect(WindowCoverage.isCovered(upperLeft, by: order) == (gap < 5),
+               "The uncovered strip on the secondary display is \(gap) points wide")
+    }
+}
+
+let preferences = WallpaperSettings(sourcePath: "/春/a b.mp4", mediaPath: "/cache/video.mp4", title: "春",
+    posterPath: "/cache/poster.jpg", pauseWhenCovered: false, lockScreenSlotID: slot,
+    pauseInLowPowerMode: false, previousDesktopImages: ["1": "/one.jpg", "2": "/two.jpg"])
+let saved = try JSONDecoder().decode(WallpaperSettings.self, from: JSONEncoder().encode(preferences))
+expect(saved.pauseWhenCovered == false && !saved.pauseInLowPowerMode, "Explicit opt-outs must survive a restart")
+expect(saved.lockScreenSlotID == slot && saved.posterPath == preferences.posterPath, "Keep the active slot and poster")
+expect(saved.previousDesktopImages == preferences.previousDesktopImages, "Keep each display's original wallpaper")
+
+let originals = ["Displays": ["left": ["Type": "left-photo"], "right": ["Type": "right-photo"]]]
+var active = try AerialConfiguration.selecting(slot, in: originals)
+var displays = active["Displays"] as! [String: Any]
+expect(AerialConfiguration.assetID(in: displays["left"]) == slot, "The secondary display must use the aerial")
+displays["right"] = ["Type": "later-photo"]
+active["Displays"] = displays
+let after = AerialConfiguration.restoring(originals, in: active, slotID: slot)
+let photos = after["Displays"] as? [String: [String: String]]
+expect(photos?["left"]?["Type"] == "left-photo", "Restore the secondary display's own wallpaper")
+expect(photos?["right"]?["Type"] == "later-photo", "Keep a later choice on the other display")
+print("Multi-display coverage, preferences and restore tests passed")
