@@ -53,6 +53,14 @@ expect(!WindowCoverage.isCovered(desktop, by: [
     CGRect(x: 0, y: 0, width: 700, height: 800), CGRect(x: 0, y: 0, width: 700, height: 800)
 ]), "Overlaps must not double-count coverage")
 expect(!WindowCoverage.isCovered(desktop, by: [CGRect(x: 0, y: 0, width: 1000, height: 700)]), "A visible strip must keep animation")
+let adjacent = desktop.offsetBy(dx: desktop.width, dy: 0)
+expect(!WindowCoverage.isCovered(desktop, by: [adjacent]), "Another display cannot cover this one")
+expect(WindowCoverage.isCovered(desktop, by: [desktop.insetBy(dx: 40, dy: 40), adjacent, desktop]),
+       "A maximized window behind floating windows covers the desktop")
+expect(!WindowCoverage.isCovered(desktop, by: [desktop.insetBy(dx: 2.5, dy: 0)]),
+       "Exactly 0.5 percent uncovered must keep animation")
+expect(WindowCoverage.isCovered(desktop, by: [desktop.insetBy(dx: 2, dy: 0)]),
+       "Thin borders below the threshold count as covered")
 print("Window coverage tests passed")
 let before: [String: Any] = ["SystemDefault": ["Type": "original"], "AllSpacesAndDisplays": "$null",
     "Displays": ["display": ["Type": "original"]], "Spaces": ["space": ["Default": ["Type": "original"],
