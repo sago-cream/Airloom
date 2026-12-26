@@ -61,6 +61,7 @@ def main():
     choice = store["SystemDefault"]["Linked"]["Content"]["Choices"][0]
     assert choice["Provider"] == "com.apple.wallpaper.choice.aerials"
     assert plistlib.loads(choice["Configuration"])["assetID"] == state["slotID"]
+    movie = WALLPAPER / f"aerials/videos/{state['slotID']}.mov"
     metadata = json.loads(subprocess.check_output([
         "ffprobe", "-v", "error", "-show_entries",
         "format=duration:stream=codec_type,codec_name,width,height,r_frame_rate", "-of", "json", str(movie)

@@ -46,15 +46,17 @@ def main():
     assert any(a["displays"][0]["time_seconds"] > b["displays"][0]["time_seconds"]
                for a, b in zip(samples, samples[1:])), "No video loop observed"
     command("--pause")
-    time.sleep(0.3)
-    first = snapshot()
-    time.sleep(1)
-    second = snapshot()
-    assert first["state"] == second["state"] == "Paused"
-    for a, b in zip(first["displays"], second["displays"]):
-        assert a["rate"] == b["rate"] == 0
-        assert abs(a["time_seconds"] - b["time_seconds"]) < 0.1
-    command("--resume")
+    try:
+        time.sleep(0.3)
+        first = snapshot()
+        time.sleep(1)
+        second = snapshot()
+        assert first["state"] == second["state"] == "Paused"
+        for a, b in zip(first["displays"], second["displays"]):
+            assert a["rate"] == b["rate"] == 0
+            assert abs(a["time_seconds"] - b["time_seconds"]) < 0.1
+    finally:
+        command("--resume")
     resume_deadline = time.monotonic() + 5
     while True:
         resumed = snapshot()
