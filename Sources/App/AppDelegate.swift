@@ -201,8 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             do {
                 if enabled {
-                    updated.lockScreenSlotID = try await LockScreenInstaller.install(settings: updated)
-                    try updated.save()
+                    updated = try await LockScreenInstaller.install(settings: updated)
                 } else {
                     let required = updated.lockScreenSlotID != nil
                     updated.lockScreenSlotID = nil
@@ -259,11 +258,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             do {
                 let prepared = try await VideoImporter.prepare(source: source)
                 preparedImport = prepared
-                var updated = try VideoImporter.activate(prepared, previous: previous)
+                var updated = try VideoImporter.activate(prepared, previous: self.settings ?? previous)
                 preparedImport = nil
-                if previous.lockScreenSlotID != nil {
-                    do { updated.lockScreenSlotID = try await LockScreenInstaller.install(settings: updated) }
-                    catch { self.showError("The desktop video was imported, but the lock screen could not be updated: \(error.localizedDescription)") }
+                var keepPreviousMedia = false
+                if updated.lockScreenSlotID != nil {
+                    // Coverage commands during export must save the newly activated media.
+                    self.settings = updated
+                    do {
+                        updated = try await LockScreenInstaller.install(settings: updated)
+                    } catch {
+                        keepPreviousMedia = true
+                        self.showError("The desktop video was imported, but the lock screen could not be updated: \(error.localizedDescription)")
+                        updated.pauseWhenCovered = self.settings?.pauseWhenCovered
+                    }
                 }
                 do { try DesktopImageManager.applyPoster(settings: &updated) }
                 catch { NSLog("Airloom: could not update the matching still: %@", error.localizedDescription) }
@@ -271,7 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if updated.lockScreenSlotID != nil, !self.sessionLocked { LockScreenInstaller.reload(includeAgent: true) }
                 if let controller = self.controller { controller.update(settings: updated) }
                 else { self.startDesktop(settings: updated) }
-                VideoImporter.removePreviousMedia(previous, keeping: updated)
+                if !keepPreviousMedia { VideoImporter.removePreviousMedia(previous, keeping: updated) }
             } catch {
                 if let preparedImport { try? FileManager.default.removeItem(at: preparedImport.directory) }
                 self.showError(error.localizedDescription)
