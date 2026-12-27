@@ -9,6 +9,8 @@ build/tests/policy
 python3 -m unittest discover -s Tests -p 'test_*.py'
 xcrun swiftc -j 1 -swift-version 5 Sources/App/LockScreenTransaction.swift Tests/Transaction/main.swift -o build/tests/transaction
 build/tests/transaction
+xcrun swiftc -j 1 -swift-version 5 Sources/Shared/WallpaperSettings.swift Tests/Settings/main.swift -o build/tests/settings
+build/tests/settings
 if [[ "${1:-}" == "--menu" ]]; then
   xcrun swiftc -whole-module-optimization -Onone -swift-version 5 Sources/App/StatusMenu.swift Tests/Menu/main.swift \
     -framework AppKit -o build/tests/menu

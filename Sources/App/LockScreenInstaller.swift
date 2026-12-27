@@ -39,7 +39,8 @@ enum LockScreenInstaller {
         try? LockScreenBackup.read(from: stateURL, required: false)
     }
 
-    static func install(settings: WallpaperSettings) async throws -> String {
+    @MainActor
+    static func install(settings: WallpaperSettings) async throws -> WallpaperSettings {
         guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 else { throw LockScreenError.requiresTahoe }
         let fm = FileManager.default
         let videos = baseURL.appendingPathComponent("aerials/videos")
@@ -73,25 +74,22 @@ enum LockScreenInstaller {
                                             kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
         let record = try LockScreenBackup.recording(slotID: slotID, mediaPath: settings.mediaPath,
                                                     existing: existing, index: originalIndex, module: module)
-        // Keep a rollback copy of the currently installed movie until both writes succeed.
-        let rollback = backupURL.appendingPathComponent("current-\(UUID().uuidString).mov")
-        try fm.copyItem(at: slot, to: rollback)
-        defer { try? fm.removeItem(at: rollback) }
-        do {
+        let aerialModule: [String: Any] = ["moduleName": "WallpaperAerialsExtension",
+            "path": "/System/Library/ExtensionKit/Extensions/WallpaperAerialsExtension.appex", "type": 0]
+        let moduleData = try PropertyListSerialization.data(fromPropertyList: aerialModule, format: .binary, options: 0)
+        // Export suspends while coverage commands can persist newer preferences.
+        // Commit synchronously on the main actor once the movie is ready.
+        var committed = try WallpaperSettings.load()
+        guard committed.mediaPath == settings.mediaPath else { throw CocoaError(.fileWriteUnknown) }
+        try transaction.perform(slot: slotID, index: originalIndex, replacementIndex: selectedData,
+                                replacementModule: moduleData) {
             _ = try fm.replaceItemAt(slot, withItemAt: staged)
             try selectedData.write(to: storeURL, options: .atomic)
             try JSONEncoder().encode(record).write(to: stateURL, options: .atomic)
-        } catch {
-            _ = try? fm.replaceItemAt(slot, withItemAt: rollback)
-            try? originalIndex.write(to: storeURL, options: .atomic)
-            throw error
+            try transaction.writeModule(moduleData)
+            try committed.saveLockScreenSlot(slotID)
         }
-        let aerialModule: [String: Any] = ["moduleName": "WallpaperAerialsExtension",
-            "path": "/System/Library/ExtensionKit/Extensions/WallpaperAerialsExtension.appex", "type": 0]
-        CFPreferencesSetValue("moduleDict" as CFString, aerialModule as CFDictionary, "com.apple.screensaver" as CFString,
-                              kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
-        CFPreferencesSynchronize("com.apple.screensaver" as CFString, kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
-        return slotID
+        return committed
     }
 
     private static func exportMovie(from source: URL) async throws -> URL {
