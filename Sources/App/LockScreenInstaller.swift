@@ -12,12 +12,6 @@ enum LockScreenError: LocalizedError {
     }
 }
 
-struct LockScreenBackup: Codable {
-    var slotID: String
-    var previousModule: Data?
-    var mediaPath: String
-}
-
 enum LockScreenInstaller {
     static let baseURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Application Support/com.apple.wallpaper")
@@ -25,13 +19,28 @@ enum LockScreenInstaller {
     static let backupURL = WallpaperSettings.supportURL.appendingPathComponent("Backups/LockScreen")
     static let stateURL = WallpaperSettings.supportURL.appendingPathComponent("lock-screen.json")
     static let targetDuration: Double = 600
+    static let transaction = LockScreenTransaction(
+        videos: baseURL.appendingPathComponent("aerials/videos"), store: storeURL,
+        support: WallpaperSettings.supportURL,
+        readModule: {
+            let module = CFPreferencesCopyValue("moduleDict" as CFString, "com.apple.screensaver" as CFString,
+                                                kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
+            return try module.map { try PropertyListSerialization.data(fromPropertyList: $0, format: .binary, options: 0) }
+        },
+        writeModule: { data in
+            let module = try data.map { try PropertyListSerialization.propertyList(from: $0, format: nil) }
+            CFPreferencesSetValue("moduleDict" as CFString, module as CFPropertyList?, "com.apple.screensaver" as CFString,
+                                  kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
+            guard CFPreferencesSynchronize("com.apple.screensaver" as CFString, kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
+            else { throw CocoaError(.fileWriteUnknown) }
+        })
 
     static func state() -> LockScreenBackup? {
-        guard let data = try? Data(contentsOf: stateURL) else { return nil }
-        return try? JSONDecoder().decode(LockScreenBackup.self, from: data)
+        try? LockScreenBackup.read(from: stateURL, required: false)
     }
 
-    static func install(settings: WallpaperSettings) async throws -> String {
+    @MainActor
+    static func install(settings: WallpaperSettings) async throws -> WallpaperSettings {
         guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 else { throw LockScreenError.requiresTahoe }
         let fm = FileManager.default
         let videos = baseURL.appendingPathComponent("aerials/videos")
@@ -39,7 +48,7 @@ enum LockScreenInstaller {
             let manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: baseURL.appendingPathComponent("aerials/manifest/entries.json"))) as? [String: Any]
             return Set((manifest?["assets"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String })
         }
-        let existing = state()
+        let existing = try LockScreenBackup.read(from: stateURL, required: settings.lockScreenSlotID != nil)
         let slots = try fm.contentsOfDirectory(at: videos, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "mov" && knownIDs.contains($0.deletingPathExtension().lastPathComponent) }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
@@ -63,29 +72,24 @@ enum LockScreenInstaller {
         let selectedData = try PropertyListSerialization.data(fromPropertyList: selected, format: .binary, options: 0)
         let module = CFPreferencesCopyValue("moduleDict" as CFString, "com.apple.screensaver" as CFString,
                                             kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
-        let previousModule = existing?.previousModule ?? module.flatMap {
-            try? PropertyListSerialization.data(fromPropertyList: $0, format: .binary, options: 0)
-        }
-        // Keep a rollback copy of the currently installed movie until both writes succeed.
-        let rollback = backupURL.appendingPathComponent("current-\(UUID().uuidString).mov")
-        try fm.copyItem(at: slot, to: rollback)
-        defer { try? fm.removeItem(at: rollback) }
-        do {
-            _ = try fm.replaceItemAt(slot, withItemAt: staged)
-            try selectedData.write(to: storeURL, options: .atomic)
-            let record = LockScreenBackup(slotID: slotID, previousModule: previousModule, mediaPath: settings.mediaPath)
-            try JSONEncoder().encode(record).write(to: stateURL, options: .atomic)
-        } catch {
-            _ = try? fm.replaceItemAt(slot, withItemAt: rollback)
-            try? originalIndex.write(to: storeURL, options: .atomic)
-            throw error
-        }
+        let record = try LockScreenBackup.recording(slotID: slotID, mediaPath: settings.mediaPath,
+                                                    existing: existing, index: originalIndex, module: module)
         let aerialModule: [String: Any] = ["moduleName": "WallpaperAerialsExtension",
             "path": "/System/Library/ExtensionKit/Extensions/WallpaperAerialsExtension.appex", "type": 0]
-        CFPreferencesSetValue("moduleDict" as CFString, aerialModule as CFDictionary, "com.apple.screensaver" as CFString,
-                              kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
-        CFPreferencesSynchronize("com.apple.screensaver" as CFString, kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
-        return slotID
+        let moduleData = try PropertyListSerialization.data(fromPropertyList: aerialModule, format: .binary, options: 0)
+        // Export suspends while coverage commands can persist newer preferences.
+        // Commit synchronously on the main actor once the movie is ready.
+        var committed = try WallpaperSettings.load()
+        guard committed.mediaPath == settings.mediaPath else { throw CocoaError(.fileWriteUnknown) }
+        try transaction.perform(slot: slotID, index: originalIndex, replacementIndex: selectedData,
+                                replacementModule: moduleData) {
+            _ = try fm.replaceItemAt(slot, withItemAt: staged)
+            try selectedData.write(to: storeURL, options: .atomic)
+            try JSONEncoder().encode(record).write(to: stateURL, options: .atomic)
+            try transaction.writeModule(moduleData)
+            try committed.saveLockScreenSlot(slotID)
+        }
+        return committed
     }
 
     private static func exportMovie(from source: URL) async throws -> URL {
@@ -119,28 +123,36 @@ enum LockScreenInstaller {
         }
     }
 
-    static func restore() throws {
-        guard let state = state() else { return }
+    static func restore(required: Bool, commit: () throws -> Void) throws {
+        guard let state = try LockScreenBackup.read(from: stateURL, required: required) else {
+            try commit()
+            return
+        }
         guard UUID(uuidString: state.slotID) != nil else { throw LockScreenError.invalidStore }
         let movie = baseURL.appendingPathComponent("aerials/videos/\(state.slotID).mov")
         let originalMovie = backupURL.appendingPathComponent("\(state.slotID).mov")
         let temp = movie.deletingLastPathComponent().appendingPathComponent("restore-\(UUID().uuidString).mov")
         try FileManager.default.copyItem(at: originalMovie, to: temp)
         defer { try? FileManager.default.removeItem(at: temp) }
-        guard let previous = try PropertyListSerialization.propertyList(from: Data(contentsOf: backupURL.appendingPathComponent("Index.plist")), format: nil) as? [String: Any],
-              let current = try PropertyListSerialization.propertyList(from: Data(contentsOf: storeURL), format: nil) as? [String: Any]
+        let index = try state.previousIndex ?? Data(contentsOf: backupURL.appendingPathComponent("Index.plist"))
+        let currentIndex = try Data(contentsOf: storeURL)
+        guard let previous = try PropertyListSerialization.propertyList(from: index, format: nil) as? [String: Any],
+              let current = try PropertyListSerialization.propertyList(from: currentIndex, format: nil) as? [String: Any]
         else { throw LockScreenError.invalidStore }
         let restored = AerialConfiguration.restoring(previous, in: current, slotID: state.slotID)
         let data = try PropertyListSerialization.data(fromPropertyList: restored, format: .binary, options: 0)
-        _ = try FileManager.default.replaceItemAt(movie, withItemAt: temp)
-        try data.write(to: storeURL, options: .atomic)
-        if let moduleData = state.previousModule,
-           let module = try? PropertyListSerialization.propertyList(from: moduleData, format: nil) {
-            CFPreferencesSetValue("moduleDict" as CFString, module as CFPropertyList, "com.apple.screensaver" as CFString,
-                                  kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
-            CFPreferencesSynchronize("com.apple.screensaver" as CFString, kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
+        try transaction.perform(slot: state.slotID, index: currentIndex, replacementIndex: data,
+                                replacementModule: state.previousModule) {
+            _ = try FileManager.default.replaceItemAt(movie, withItemAt: temp)
+            try data.write(to: storeURL, options: .atomic)
+            if let current = try transaction.readModule(),
+               let module = try PropertyListSerialization.propertyList(from: current, format: nil) as? [String: Any],
+               module["moduleName"] as? String == "WallpaperAerialsExtension" {
+                try transaction.writeModule(state.previousModule)
+            }
+            try commit()
+            try FileManager.default.removeItem(at: stateURL)
         }
-        try FileManager.default.removeItem(at: stateURL)
     }
 
     static func reload(includeAgent: Bool) {

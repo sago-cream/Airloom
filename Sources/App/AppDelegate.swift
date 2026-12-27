@@ -28,6 +28,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        do { try LockScreenInstaller.transaction.recover() }
+        catch {
+            showError("Airloom could not recover the interrupted wallpaper change. Check free space and permissions, then reopen Airloom. \(error.localizedDescription)")
+            NSApp.terminate(nil)
+            return
+        }
         var loaded = (try? WallpaperSettings.load()) ?? WallpaperSettings(sourcePath: "", mediaPath: "", title: "Airloom")
         let hasWallpaper = FileManager.default.isReadableFile(atPath: loaded.mediaPath)
         if hasWallpaper {
@@ -163,7 +169,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setCoveragePause(settings?.pauseWhenCovered == false)
     }
 
+    // If rollback itself failed, do not let later commands overwrite its inputs.
+    private func canChangeWallpaper() -> Bool {
+        guard LockScreenInstaller.transaction.needsRecovery else { return true }
+        showError("Reopen Airloom to finish recovering your previous wallpaper before making changes.")
+        return false
+    }
+
     private func setCoveragePause(_ enabled: Bool) {
+        guard canChangeWallpaper() else { return }
         guard var settings else { return }
         settings.pauseWhenCovered = enabled
         do {
@@ -179,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func setLockScreen(_ enabled: Bool) {
-        guard !lockScreenBusy, !importing, var updated = settings else { return }
+        guard !lockScreenBusy, !importing, canChangeWallpaper(), var updated = settings else { return }
         lockScreenBusy = true
         lockScreenError = ""
         updateState()
@@ -187,12 +201,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             do {
                 if enabled {
-                    updated.lockScreenSlotID = try await LockScreenInstaller.install(settings: updated)
+                    updated = try await LockScreenInstaller.install(settings: updated)
                 } else {
-                    try LockScreenInstaller.restore()
+                    let required = updated.lockScreenSlotID != nil
                     updated.lockScreenSlotID = nil
+                    try LockScreenInstaller.restore(required: required) { try updated.save() }
                 }
-                try updated.save()
                 self.settings = updated
                 self.controller?.update(settings: updated)
                 if !self.sessionLocked { LockScreenInstaller.reload(includeAgent: true) }
@@ -235,7 +249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func importSource(_ source: URL) {
-        guard !importing, let previous = settings else { return }
+        guard !importing, !lockScreenBusy, canChangeWallpaper(), let previous = settings else { return }
         importing = true
         updateState()
         Task { @MainActor [weak self] in
@@ -244,11 +258,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             do {
                 let prepared = try await VideoImporter.prepare(source: source)
                 preparedImport = prepared
-                var updated = try VideoImporter.activate(prepared, previous: previous)
+                var updated = try VideoImporter.activate(prepared, previous: self.settings ?? previous)
                 preparedImport = nil
-                if previous.lockScreenSlotID != nil {
-                    do { updated.lockScreenSlotID = try await LockScreenInstaller.install(settings: updated) }
-                    catch { self.showError("The desktop video was imported, but the lock screen could not be updated: \(error.localizedDescription)") }
+                var keepPreviousMedia = false
+                if updated.lockScreenSlotID != nil {
+                    // Coverage commands during export must save the newly activated media.
+                    self.settings = updated
+                    do {
+                        updated = try await LockScreenInstaller.install(settings: updated)
+                    } catch {
+                        keepPreviousMedia = true
+                        self.showError("The desktop video was imported, but the lock screen could not be updated: \(error.localizedDescription)")
+                        updated.pauseWhenCovered = self.settings?.pauseWhenCovered
+                    }
                 }
                 do { try DesktopImageManager.applyPoster(settings: &updated) }
                 catch { NSLog("Airloom: could not update the matching still: %@", error.localizedDescription) }
@@ -256,7 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if updated.lockScreenSlotID != nil, !self.sessionLocked { LockScreenInstaller.reload(includeAgent: true) }
                 if let controller = self.controller { controller.update(settings: updated) }
                 else { self.startDesktop(settings: updated) }
-                VideoImporter.removePreviousMedia(previous, keeping: updated)
+                if !keepPreviousMedia { VideoImporter.removePreviousMedia(previous, keeping: updated) }
             } catch {
                 if let preparedImport { try? FileManager.default.removeItem(at: preparedImport.directory) }
                 self.showError(error.localizedDescription)
