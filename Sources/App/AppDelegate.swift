@@ -28,6 +28,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        do { try LockScreenInstaller.transaction.recover() }
+        catch {
+            showError("Airloom could not recover the interrupted wallpaper change. Check free space and permissions, then reopen Airloom. \(error.localizedDescription)")
+            NSApp.terminate(nil)
+            return
+        }
         var loaded = (try? WallpaperSettings.load()) ?? WallpaperSettings(sourcePath: "", mediaPath: "", title: "Airloom")
         let hasWallpaper = FileManager.default.isReadableFile(atPath: loaded.mediaPath)
         if hasWallpaper {
@@ -163,7 +169,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setCoveragePause(settings?.pauseWhenCovered == false)
     }
 
+    // If rollback itself failed, do not let later commands overwrite its inputs.
+    private func canChangeWallpaper() -> Bool {
+        guard LockScreenInstaller.transaction.needsRecovery else { return true }
+        showError("Reopen Airloom to finish recovering your previous wallpaper before making changes.")
+        return false
+    }
+
     private func setCoveragePause(_ enabled: Bool) {
+        guard canChangeWallpaper() else { return }
         guard var settings else { return }
         settings.pauseWhenCovered = enabled
         do {
@@ -179,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func setLockScreen(_ enabled: Bool) {
-        guard !lockScreenBusy, !importing, var updated = settings else { return }
+        guard !lockScreenBusy, !importing, canChangeWallpaper(), var updated = settings else { return }
         lockScreenBusy = true
         lockScreenError = ""
         updateState()
@@ -188,11 +202,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             do {
                 if enabled {
                     updated.lockScreenSlotID = try await LockScreenInstaller.install(settings: updated)
+                    try updated.save()
                 } else {
-                    try LockScreenInstaller.restore(required: updated.lockScreenSlotID != nil)
+                    let required = updated.lockScreenSlotID != nil
                     updated.lockScreenSlotID = nil
+                    try LockScreenInstaller.restore(required: required) { try updated.save() }
                 }
-                try updated.save()
                 self.settings = updated
                 self.controller?.update(settings: updated)
                 if !self.sessionLocked { LockScreenInstaller.reload(includeAgent: true) }
@@ -235,7 +250,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func importSource(_ source: URL) {
-        guard !importing, let previous = settings else { return }
+        guard !importing, !lockScreenBusy, canChangeWallpaper(), let previous = settings else { return }
         importing = true
         updateState()
         Task { @MainActor [weak self] in
