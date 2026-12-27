@@ -6,7 +6,6 @@ struct WallpaperSettings: Codable {
     static let supportURL = URL(fileURLWithPath: NSHomeDirectoryForUser(NSUserName()) ?? NSHomeDirectory())
         .appendingPathComponent("Library/Application Support/Torii", isDirectory: true)
     static let settingsURL = supportURL.appendingPathComponent("settings.json")
-    static let mediaURL = supportURL.appendingPathComponent("Media/Wallpaper.mp4")
     static let posterURL = supportURL.appendingPathComponent("Media/Poster.jpg")
 
     var sourcePath: String
@@ -22,10 +21,17 @@ struct WallpaperSettings: Codable {
         try JSONDecoder().decode(Self.self, from: Data(contentsOf: settingsURL))
     }
 
-    func save() throws {
-        try FileManager.default.createDirectory(at: Self.supportURL, withIntermediateDirectories: true)
+    mutating func saveLockScreenSlot(_ slot: String?, to url: URL = settingsURL) throws {
+        var candidate = self
+        candidate.lockScreenSlotID = slot
+        try candidate.save(to: url)
+        self = candidate
+    }
+
+    func save(to url: URL = settingsURL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(self).write(to: Self.settingsURL, options: .atomic)
+        try encoder.encode(self).write(to: url, options: .atomic)
     }
 }

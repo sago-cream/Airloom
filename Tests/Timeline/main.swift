@@ -26,6 +26,8 @@ precondition(PlaybackTimeline(mediaSeconds: 0, hostSeconds: 0, rate: 1, duration
 Task { @MainActor in
     do {
         let settings = try WallpaperSettings.load()
+        precondition(settings.lockScreenSlotID != nil, "Enable Animate Lock Screen before running the timeline check")
+        precondition(!SessionState.isLocked, "Unlock the session before running the timeline check")
         let media = URL(fileURLWithPath: settings.mediaPath)
         let asset = AVURLAsset(url: media)
         let duration = try await asset.loadTracks(withMediaType: .video).first!.load(.timeRange).duration.seconds
@@ -97,6 +99,11 @@ Task { @MainActor in
             precondition(Date() < initialReady)
             try await Task.sleep(nanoseconds: 20_000_000)
         }
+        @MainActor func desktopPlayers() -> Set<ObjectIdentifier> {
+            Set(app.windows.compactMap { ($0.contentView as? LoopingVideoView)?.player.map(ObjectIdentifier.init) })
+        }
+        let initialPlayers = desktopPlayers()
+        precondition(!initialPlayers.isEmpty, "No desktop player was available")
         let initialLoads = (desktop.diagnostics()["displays"] as! [[String: Any]]).map { $0["load_generation"] as! Int }
         var changed = testSettings
         changed.pauseWhenCovered = true
@@ -104,10 +111,11 @@ Task { @MainActor in
         desktop.update(settings: testSettings)
         precondition((desktop.diagnostics()["displays"] as! [[String: Any]]).map { $0["load_generation"] as! Int } == initialLoads,
                      "Changing a playback preference rebuilt the decoder")
-        for cycle in SessionState.isLocked ? [] : [1, 2] {
+        precondition(desktopPlayers() == initialPlayers, "Changing preferences replaced a desktop player")
+        for cycle in 1...2 {
             NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
             try await Task.sleep(nanoseconds: 8_500_000_000)
-            if SessionState.isLocked { break }
+            precondition(!SessionState.isLocked, "A real session lock interrupted the simulated handoff")
             let locked = desktop.diagnostics()
             precondition(locked["state"] as? String == "Session locked")
             let lockedDisplays = locked["displays"] as! [[String: Any]]
@@ -135,6 +143,7 @@ Task { @MainActor in
                 precondition(lateWake.allSatisfy { ($0["rate"] as? Float) == 1 && $0["prepared"] as? Bool == true },
                              "A late display-wake event interrupted resumed playback")
             }
+            precondition(desktopPlayers() == initialPlayers, "Handoff replaced a desktop player")
             precondition(refreshes == cycle, "Native renderer refresh did not wait for warm desktop playback")
         }
         desktop.onHandoffReady = nil

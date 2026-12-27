@@ -5,23 +5,23 @@ func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
 }
 
 var policy = PlaybackPolicy()
-expect(policy.shouldPlay, "A fresh session should play")
+expect(policy.pauseReason == nil, "A fresh session should play")
 policy.sessionInactive = true
-expect(!policy.shouldPlay, "The foreground policy must report a locked session")
+expect(policy.pauseReason == "Session locked", "The foreground policy must report a locked session")
 policy.screenSaverActive = true
 policy.sessionInactive = false
-expect(!policy.shouldPlay, "Unlocking must not resume underneath an active screen saver")
+expect(policy.pauseReason == "Screen saver active", "Unlocking must not resume underneath an active screen saver")
 policy.screenSaverActive = false
 policy.screenSleeping = true
-expect(!policy.shouldPlay, "Sleeping displays must not decode")
+expect(policy.pauseReason == "Display asleep", "Sleeping displays must not decode")
 policy.screenSleeping = false
 policy.userPaused = true
 policy.lowPowerMode = true
 expect(policy.pauseReason == "Paused", "The user's pause must survive power changes")
 policy.lowPowerMode = false
-expect(!policy.shouldPlay, "Leaving Low Power Mode must preserve manual pause")
+expect(policy.pauseReason == "Paused", "Leaving Low Power Mode must preserve manual pause")
 policy.userPaused = false
-expect(policy.shouldPlay, "Resume only after every pause condition clears")
+expect(policy.pauseReason == nil, "Resume only after every pause condition clears")
 var warm = PlaybackPolicy()
 warm.sessionInactive = true
 expect(warm.shouldAnimate(visible: false, nativeLockScreen: true), "Native-lock mode prepares playback behind authentication")
@@ -38,9 +38,10 @@ warm.lowPowerMode = false
 warm.sessionInactive = false
 expect(!warm.shouldAnimate(visible: false, nativeLockScreen: true), "Covered playback pauses")
 expect(warm.shouldAnimate(visible: false, nativeLockScreen: true, unlockGrace: true), "Unlock keeps playback through the login-window fade")
-let settings = WallpaperSettings(sourcePath: "/a b/input.mp4", mediaPath: "/a b/video.mp4", title: "Video")
+let persisted = Data(#"{"sourcePath":"/a b/input.mp4","mediaPath":"/a b/video.mp4","title":"Video","pauseInLowPowerMode":true,"previousDesktopImages":{}}"#.utf8)
+let settings = try JSONDecoder().decode(WallpaperSettings.self, from: persisted)
 let roundTrip = try JSONDecoder().decode(WallpaperSettings.self, from: JSONEncoder().encode(settings))
-expect(roundTrip.sourcePath == settings.sourcePath, "File paths must round trip intact")
+expect(roundTrip.sourcePath == "/a b/input.mp4" && roundTrip.mediaPath == "/a b/video.mp4", "File paths must round trip intact")
 print("Playback policy and settings tests passed")
 let desktop = CGRect(x: 0, y: 0, width: 1000, height: 800)
 expect(WindowCoverage.isCovered(desktop, by: [desktop]), "A maximized window covers the desktop")
@@ -82,3 +83,35 @@ do {
     fatalError("Invalid asset IDs must be rejected")
 } catch {}
 print("Native aerial selection and selective restore tests passed")
+
+// A display above and to the left of the primary has negative Quartz coordinates.
+let upperLeft = CGRect(x: -1000, y: -800, width: 1000, height: 800)
+let leftTile = CGRect(x: -1100, y: -800, width: 600, height: 800)
+for gap in [4.75, 5.0, 5.25] {
+    let rightTile = CGRect(x: -500 + gap, y: -800, width: 600, height: 800)
+    let windows = [leftTile, desktop, rightTile]
+    for order in [windows, Array(windows.reversed())] {
+        expect(WindowCoverage.isCovered(upperLeft, by: order) == (gap < 5),
+               "The uncovered strip on the secondary display is \(gap) points wide")
+    }
+}
+
+let preferences = WallpaperSettings(sourcePath: "/春/a b.mp4", mediaPath: "/cache/video.mp4", title: "春",
+    posterPath: "/cache/poster.jpg", pauseWhenCovered: false, lockScreenSlotID: slot,
+    pauseInLowPowerMode: false, previousDesktopImages: ["1": "/one.jpg", "2": "/two.jpg"])
+let saved = try JSONDecoder().decode(WallpaperSettings.self, from: JSONEncoder().encode(preferences))
+expect(saved.pauseWhenCovered == false && !saved.pauseInLowPowerMode, "Explicit opt-outs must survive a restart")
+expect(saved.lockScreenSlotID == slot && saved.posterPath == preferences.posterPath, "Keep the active slot and poster")
+expect(saved.previousDesktopImages == preferences.previousDesktopImages, "Keep each display's original wallpaper")
+
+let originals = ["Displays": ["left": ["Type": "left-photo"], "right": ["Type": "right-photo"]]]
+var active = try AerialConfiguration.selecting(slot, in: originals)
+var displays = active["Displays"] as! [String: Any]
+expect(AerialConfiguration.assetID(in: displays["left"]) == slot, "The secondary display must use the aerial")
+displays["right"] = ["Type": "later-photo"]
+active["Displays"] = displays
+let after = AerialConfiguration.restoring(originals, in: active, slotID: slot)
+let photos = after["Displays"] as? [String: [String: String]]
+expect(photos?["left"]?["Type"] == "left-photo", "Restore the secondary display's own wallpaper")
+expect(photos?["right"]?["Type"] == "later-photo", "Keep a later choice on the other display")
+print("Multi-display coverage, preferences and restore tests passed")

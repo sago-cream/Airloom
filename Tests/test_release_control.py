@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-path = Path(__file__).with_name("release-control.py")
+path = Path(__file__).parents[1] / "Scripts/release-control.py"
 spec = importlib.util.spec_from_file_location("release_control", path)
 release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)

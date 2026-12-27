@@ -69,7 +69,6 @@ Task { @MainActor in
             precondition(video.player == nil && video.layer?.sublayers?.isEmpty != false)
             try await Task.sleep(nanoseconds: 250_000_000)
             precondition(previous == nil, "Replacement retained the old player")
-            previous = nil
             video.load(url: URL(fileURLWithPath: settings.mediaPath))
             video.setPlaying(true)
             try await waitUntilReady()
