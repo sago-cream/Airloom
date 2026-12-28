@@ -6,7 +6,14 @@ try fm.createDirectory(at: root, withIntermediateDirectories: true)
 defer { try? fm.removeItem(at: root) }
 let id = UUID().uuidString
 let files = [id + ".mov", "Index.plist", "lock-screen.json", "settings.json"].map { root.appendingPathComponent($0) }
-let old = Data("before".utf8), new = Data("after".utf8)
+func index(_ first: String, _ second: String) throws -> Data {
+    let entries = ["A": first, "B": second]
+    let plist: [String: Any] = ["Displays": entries, "Spaces": ["one": ["Displays": entries, "Default": first]]]
+    return try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
+}
+let old = try index("before", "before"), new = try index("after", "after")
+let staged = root.appendingPathComponent("candidate.mov")
+try new.write(to: staged)
 var module: Data? = old
 var denyRollback = false
 let change = LockScreenTransaction(videos: root, store: files[1], support: root,
@@ -15,6 +22,9 @@ let change = LockScreenTransaction(videos: root, store: files[1], support: root,
         module = $0
     })
 for file in files { try old.write(to: file) }
+try new.write(to: change.stagedMovie)
+try change.recover()
+precondition(!fm.fileExists(atPath: change.stagedMovie.path))
 
 func check(_ bytes: Data) throws {
     for file in files {
@@ -35,7 +45,7 @@ func replace(through last: Int) throws {
 
 for failure in 0...files.count {
     do {
-        try change.perform(slot: id, index: old, replacementIndex: new, replacementModule: new) { try replace(through: failure) }
+        try change.perform(slot: id, replacementMovie: staged, index: old, replacementIndex: new, replacementModule: new) { try replace(through: failure) }
         fatalError("Expected write failure")
     } catch CocoaError.fileWriteNoPermission {}
     try check(old)
@@ -44,20 +54,29 @@ for failure in 0...files.count {
 // Recovery must be restartable even if a write fails during rollback.
 denyRollback = true
 do {
-    try change.perform(slot: id, index: old, replacementIndex: new, replacementModule: new) { try replace(through: files.count) }
+    try change.perform(slot: id, replacementMovie: staged, index: old, replacementIndex: new, replacementModule: new) { try replace(through: files.count) }
     fatalError("Expected recovery failure")
 } catch CocoaError.fileWriteNoPermission {}
 denyRollback = false
-let later = Data("external selection".utf8)
+let later = try index("external", "after")
+let externalMovie = Data("user movie".utf8)
+try externalMovie.write(to: files[0], options: .atomic)
+let interrupted = root.appendingPathComponent("pending-lock-restore.tmp")
+try Data("partial".utf8).write(to: interrupted)
 try later.write(to: files[1])
 module = later
 try change.recover()
 let preserved = try Data(contentsOf: files[1])
-precondition(preserved == later && module == later && !change.needsRecovery)
+let actual = try PropertyListSerialization.propertyList(from: preserved, format: nil) as! NSDictionary
+let expected = try PropertyListSerialization.propertyList(from: index("external", "before"), format: nil) as! NSDictionary
+precondition(actual.isEqual(expected) && module == later && !change.needsRecovery)
+let movieAfterRestart = try Data(contentsOf: files[0])
+precondition(movieAfterRestart == externalMovie && !fm.fileExists(atPath: interrupted.path))
+try old.write(to: files[0])
 try old.write(to: files[1])
 module = old
 try check(old)
-try change.perform(slot: id, index: old, replacementIndex: new, replacementModule: new) { try replace(through: files.count + 1) }
+try change.perform(slot: id, replacementMovie: staged, index: old, replacementIndex: new, replacementModule: new) { try replace(through: files.count + 1) }
 try change.recover()
 try check(new)
 print("Wallpaper transaction tests passed")
