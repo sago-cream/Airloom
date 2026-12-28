@@ -81,7 +81,7 @@ enum LockScreenInstaller {
         // Commit synchronously on the main actor once the movie is ready.
         var committed = try WallpaperSettings.load()
         guard committed.mediaPath == settings.mediaPath else { throw CocoaError(.fileWriteUnknown) }
-        try transaction.perform(slot: slotID, index: originalIndex, replacementIndex: selectedData,
+        try transaction.perform(slot: slotID, replacementMovie: staged, index: originalIndex, replacementIndex: selectedData,
                                 replacementModule: moduleData) {
             _ = try fm.replaceItemAt(slot, withItemAt: staged)
             try selectedData.write(to: storeURL, options: .atomic)
@@ -113,7 +113,7 @@ enum LockScreenInstaller {
             throw VideoImportError.exportUnavailable
         }
         export.shouldOptimizeForNetworkUse = true
-        let output = WallpaperSettings.supportURL.appendingPathComponent("aerial-\(UUID().uuidString).mov")
+        let output = transaction.stagedMovie
         do {
             try await export.export(to: output, as: .mov)
             return output
@@ -127,9 +127,9 @@ enum LockScreenInstaller {
         guard UUID(uuidString: state.slotID) != nil else { throw LockScreenError.invalidStore }
         let movie = baseURL.appendingPathComponent("aerials/videos/\(state.slotID).mov")
         let originalMovie = backupURL.appendingPathComponent("\(state.slotID).mov")
-        let temp = movie.deletingLastPathComponent().appendingPathComponent("restore-\(UUID().uuidString).mov")
-        try FileManager.default.copyItem(at: originalMovie, to: temp)
+        let temp = transaction.stagedMovie
         defer { try? FileManager.default.removeItem(at: temp) }
+        try FileManager.default.copyItem(at: originalMovie, to: temp)
         let index = try state.previousIndex ?? Data(contentsOf: backupURL.appendingPathComponent("Index.plist"))
         let currentIndex = try Data(contentsOf: storeURL)
         guard let previous = try PropertyListSerialization.propertyList(from: index, format: nil) as? [String: Any],
@@ -137,7 +137,7 @@ enum LockScreenInstaller {
         else { throw LockScreenError.invalidStore }
         let restored = AerialConfiguration.restoring(previous, in: current, slotID: state.slotID)
         let data = try PropertyListSerialization.data(fromPropertyList: restored, format: .binary, options: 0)
-        try transaction.perform(slot: state.slotID, index: currentIndex, replacementIndex: data,
+        try transaction.perform(slot: state.slotID, replacementMovie: temp, index: currentIndex, replacementIndex: data,
                                 replacementModule: state.previousModule) {
             _ = try FileManager.default.replaceItemAt(movie, withItemAt: temp)
             try data.write(to: storeURL, options: .atomic)
