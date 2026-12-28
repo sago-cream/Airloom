@@ -40,7 +40,7 @@ gh workflow run release.yml --repo sago-cream/Airloom --ref v1.0.0 \
   -f tag=v1.0.0 -F publish=false
 ```
 
-The workflow builds both architectures and a signed, immutable screen-saver helper. No user's video or settings ship in the app. `CFBundleVersion` uses the release workflow's increasing run number. The candidate ZIP, commit, version, build number, SHA-256 digest, and Apple submission ID are preserved in the `notarization-candidate` artifact for 30 days.
+The workflow builds both architectures and a signed, immutable screen-saver helper. No user's video or settings ship in the app. `CFBundleVersion` uses the number of commits reachable from the tagged commit in both hosted workflows. The candidate ZIP, commit, version, build number, SHA-256 digest, and Apple submission ID are preserved in the `notarization-candidate` artifact for 30 days.
 
 After Apple accepts the candidate, the workflow validates its identity, version, and embedded Sparkle key, staples the ticket, checks Gatekeeper, and produces:
 
@@ -57,7 +57,7 @@ To check update ordering offline, compare local copies of the latest published a
 python3 Scripts/check-update-order.py published/appcast.xml draft/appcast.xml
 ```
 
-The check reports a stale marketing version or a build number that Sparkle would skip. Workflow run numbers are independent, and a resumed submission keeps its original build number. Neither workflow runs this comparison automatically.
+The check reports a stale marketing version or a build number that Sparkle would skip. A resumed submission keeps its original build number. Neither workflow runs this comparison automatically.
 
 Review the draft and install its ZIP before publishing. Publish the verified draft with:
 

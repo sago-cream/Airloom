@@ -103,8 +103,6 @@ jobs:
           github-token: ${{ github.token }}
       - name: Sign, notarize, staple, and verify
         id: package
-        env:
-          BUILD_NUMBER: ${{ github.run_number }}
         run: |
           if [[ -n "$RESUME_RUN_ID" ]]; then
             Scripts/release.sh resume
