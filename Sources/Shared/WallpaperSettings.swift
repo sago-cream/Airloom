@@ -28,6 +28,27 @@ struct WallpaperSettings: Codable {
         self = candidate
     }
 
+    func commitImport(to url: URL = settingsURL, installHelper: () throws -> Void) throws {
+        // The signed helper reads settings at runtime. It can safely use the old
+        // selection if saving fails, without a second fallible settings write.
+        try installHelper()
+        try save(to: url)
+    }
+
+    func removePreviousMovie(_ previous: Self, under root: URL = supportURL) {
+        let movie = URL(fileURLWithPath: previous.mediaPath).standardizedFileURL
+        let directory = movie.deletingLastPathComponent()
+        guard movie != URL(fileURLWithPath: mediaPath).standardizedFileURL,
+              movie.lastPathComponent == "Wallpaper.mp4",
+              (try? movie.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+              UUID(uuidString: directory.lastPathComponent) != nil,
+              directory.deletingLastPathComponent() == root.appendingPathComponent("Media", isDirectory: true).standardizedFileURL,
+              directory.resolvingSymlinksInPath() == directory else { return }
+        // A disconnected display or saved lock-screen configuration can still
+        // reference Poster.jpg, even after every visible display was updated.
+        try? FileManager.default.removeItem(at: movie)
+    }
+
     func save(to url: URL = settingsURL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()

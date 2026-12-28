@@ -284,7 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if updated.lockScreenSlotID != nil, !self.sessionLocked { LockScreenInstaller.reload(includeAgent: true) }
                 if let controller = self.controller { controller.update(settings: updated) }
                 else { self.startDesktop(settings: updated) }
-                if !keepPreviousMedia { VideoImporter.removePreviousMedia(previous, keeping: updated) }
+                if !keepPreviousMedia { updated.removePreviousMovie(previous) }
             } catch {
                 if let preparedImport { try? FileManager.default.removeItem(at: preparedImport.directory) }
                 self.showError(error.localizedDescription)
