@@ -84,31 +84,15 @@ enum VideoImporter {
         settings.mediaPath = prepared.videoURL.path
         settings.posterPath = prepared.posterURL.path
         settings.title = prepared.sourceURL.deletingPathExtension().lastPathComponent
-        let previousData = try? Data(contentsOf: WallpaperSettings.settingsURL)
-        try settings.save()
-        do {
+        try settings.commitImport {
             try FileManager.default.createDirectory(at: installedSaverURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             if FileManager.default.fileExists(atPath: installedSaverURL.path) {
                 _ = try FileManager.default.replaceItemAt(installedSaverURL, withItemAt: prepared.screenSaverURL)
             } else { try FileManager.default.moveItem(at: prepared.screenSaverURL, to: installedSaverURL) }
-        } catch {
-            if let previousData { try? previousData.write(to: WallpaperSettings.settingsURL, options: .atomic) }
-            else { try? FileManager.default.removeItem(at: WallpaperSettings.settingsURL) }
-            throw error
         }
         DistributedNotificationCenter.default().postNotificationName(
             Notification.Name("com.hsi.Torii.wallpaperChanged"), object: nil, userInfo: nil, deliverImmediately: true
         )
         return settings
-    }
-
-    static func removePreviousMedia(_ previous: WallpaperSettings, keeping settings: WallpaperSettings) {
-        let oldDirectory = URL(fileURLWithPath: previous.mediaPath).deletingLastPathComponent()
-        let mediaRoot = WallpaperSettings.supportURL.appendingPathComponent("Media").standardizedFileURL
-        // Delete only an app-generated UUID directory; never a user's source video.
-        guard previous.mediaPath != settings.mediaPath,
-              oldDirectory.deletingLastPathComponent().standardizedFileURL == mediaRoot,
-              UUID(uuidString: oldDirectory.lastPathComponent) != nil else { return }
-        try? FileManager.default.removeItem(at: oldDirectory)
     }
 }
