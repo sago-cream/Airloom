@@ -30,7 +30,14 @@ fi
 requirement="anchor apple generic and certificate leaf[subject.OU] = \"$APPLE_TEAM_ID\""
 if [[ "$mode" == submit ]]; then
   : "${CODE_SIGN_IDENTITY:?Set Developer ID Application identity}"
+  if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    # Both workflows build from full history. A descendant always has more
+    # reachable commits than its ancestor, even across workflow switches.
+    [[ "$(git rev-parse --is-shallow-repository)" == false ]] || { echo 'Full history required for release builds' >&2; exit 1; }
+    BUILD_NUMBER="$(git rev-list --count HEAD)"
+  fi
   : "${BUILD_NUMBER:?Set a monotonically increasing integer}"
+  export BUILD_NUMBER
   [[ "$CODE_SIGN_IDENTITY" == 'Developer ID Application:'* ]]
   [[ ! -e "$CANDIDATE_DIR/state.json" ]] || { echo 'Resume the existing candidate instead of rebuilding it' >&2; exit 1; }
   zsh Scripts/test.sh
