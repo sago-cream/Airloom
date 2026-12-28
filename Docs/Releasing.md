@@ -51,6 +51,14 @@ After Apple accepts the candidate, the workflow validates its identity, version,
 
 The signature is independently verified using CryptoKit and the key embedded in the submitted app. Assets are attached to a draft. Existing public releases cannot be overwritten.
 
+To check update ordering offline, compare local copies of the latest published appcast and the draft appcast. This works for either release workflow.
+
+```sh
+python3 Scripts/check-update-order.py published/appcast.xml draft/appcast.xml
+```
+
+The check reports a stale marketing version or a build number that Sparkle would skip. Workflow run numbers are independent, and a resumed submission keeps its original build number. Neither workflow runs this comparison automatically.
+
 Review the draft and install its ZIP before publishing. Publish the verified draft with:
 
 ```sh
