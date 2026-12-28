@@ -4,6 +4,10 @@ let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().
 defer { try? FileManager.default.removeItem(at: file) }
 let missing = try LockScreenBackup.read(from: file, required: false)
 precondition(missing == nil)
+let disabled = try LockScreenBackup.restoreIfPresent(from: file, required: false) { _ in
+    fatalError("Already disabled must not write settings")
+}
+precondition(!disabled, "No change must not trigger a wallpaper service reload")
 do {
     _ = try LockScreenBackup.read(from: file, required: true)
     fatalError("Missing active recovery state must stop restoration")
@@ -15,6 +19,10 @@ do {
 } catch is DecodingError {}
 
 try Data(#"{"slotID":"a","mediaPath":"old"}"#.utf8).write(to: file)
+let restored = try LockScreenBackup.restoreIfPresent(from: file, required: false) { state in
+    precondition(state.slotID == "a")
+}
+precondition(restored)
 let legacy = try LockScreenBackup.read(from: file, required: true)!
 precondition(legacy.previousIndex == nil)
 
