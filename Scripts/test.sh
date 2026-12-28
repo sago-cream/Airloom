@@ -4,7 +4,7 @@ cd "${0:A:h:h}"
 mkdir -p build/tests
 xcrun swiftc -whole-module-optimization -Onone -swift-version 5 Sources/Shared/PlaybackPolicy.swift \
   Sources/Shared/WallpaperSettings.swift Sources/Shared/WindowCoverage.swift \
-  Sources/Shared/AerialConfiguration.swift Tests/main.swift -o build/tests/policy
+  Sources/Shared/AerialConfiguration.swift Sources/Shared/PlaybackTimeline.swift Tests/main.swift -o build/tests/policy
 build/tests/policy
 python3 -m unittest discover -s Tests -p 'test_*.py'
 xcrun swiftc -j 1 -swift-version 5 Sources/App/LockScreenTransaction.swift Tests/Transaction/main.swift -o build/tests/transaction
