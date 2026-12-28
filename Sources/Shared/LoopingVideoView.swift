@@ -23,7 +23,8 @@ final class LoopingVideoView: NSView {
     private var resumeTimeline: PlaybackTimeline?
     private var presentationDeadline: Double?
     private var presentationScheduled = false
-    private var preparationGeneration = 0
+    private var preparation = PlaybackPreparation()
+    private var startWithoutPreroll = false
     private var placeholder: CGImage?
     var hasPlaceholder: Bool { placeholder != nil }
 
@@ -83,6 +84,8 @@ final class LoopingVideoView: NSView {
 
     func synchronize(to timeline: PlaybackTimeline) {
         guard player != nil else { return }
+        preparation.reset()
+        startWithoutPreroll = false
         player?.pause()
         resumeTimeline = timeline
         resumeTarget = .zero
@@ -98,6 +101,7 @@ final class LoopingVideoView: NSView {
         wantsPlayback = playing
         if playing {
             restorePositionIfReady()
+            if startWithoutPreroll { player?.play() }
             presentIfReady()
         } else { player?.pause() }
     }
@@ -111,23 +115,42 @@ final class LoopingVideoView: NSView {
         }
         resumeTarget = nil
         seeking = true
-        preparationGeneration += 1
-        let generation = preparationGeneration
+        let generation = preparation.generation
+        let position = target
         player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak player] finished in
             DispatchQueue.main.async {
-                guard let self, let player, self.player === player, self.preparationGeneration == generation else { return }
-                guard finished else { return }
+                guard let self, let player, self.player === player, self.preparation.generation == generation else { return }
+                guard finished else {
+                    self.finishPreparation(generation, position: position, succeeded: false)
+                    return
+                }
                 player.preroll(atRate: 1) { [weak self, weak player] ready in
                     DispatchQueue.main.async {
-                        guard let self, let player, self.player === player, ready,
-                              self.preparationGeneration == generation else { return }
-                        self.seeking = false
-                        self.prepared = true
-                        self.presentIfReady()
+                        guard let self, let player, self.player === player else { return }
+                        self.finishPreparation(generation, position: position, succeeded: ready)
                     }
                 }
             }
         }
+    }
+
+    private func finishPreparation(_ generation: Int, position: CMTime, succeeded: Bool) {
+        switch preparation.complete(generation, succeeded: succeeded) {
+        case .stale: return
+        case .retry:
+            seeking = false
+            resumeTarget = position
+            restorePositionIfReady()
+            return
+        case .fallback:
+            presentationDeadline = nil
+            startWithoutPreroll = true
+            if wantsPlayback { player?.play() }
+        case .ready: break
+        }
+        seeking = false
+        prepared = true
+        presentIfReady()
     }
 
     private func presentIfReady() {
@@ -138,10 +161,10 @@ final class LoopingVideoView: NSView {
                 guard !presentationScheduled else { return }
                 presentationScheduled = true
                 let currentPlayer = player
-                let generation = preparationGeneration
+                let generation = preparation.generation
                 DispatchQueue.main.asyncAfter(deadline: .now() + remaining) { [weak self, weak currentPlayer] in
                     guard let self, let currentPlayer, self.player === currentPlayer,
-                          self.preparationGeneration == generation else { return }
+                          self.preparation.generation == generation else { return }
                     self.presentationScheduled = false
                     self.presentIfReady()
                 }
@@ -186,7 +209,8 @@ final class LoopingVideoView: NSView {
     }
 
     func unload() {
-        preparationGeneration += 1
+        preparation.reset()
+        startWithoutPreroll = false
         itemObservation?.invalidate()
         itemObservation = nil
         displayObservation?.invalidate()

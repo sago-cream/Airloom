@@ -132,3 +132,16 @@ expect(missedStop.shouldAnimate(visible: true, nativeLockScreen: false), "Recove
 
 let enlarged = CGRect(origin: desktop.origin, size: CGSize(width: desktop.width + 200, height: desktop.height))
 expect(!WindowCoverage.isCovered(enlarged, by: [desktop]), "A formerly maximized window can expose the resized desktop")
+
+var preparation = PlaybackPreparation()
+let cancelled = preparation.generation
+expect(preparation.complete(cancelled, succeeded: false) == .retry, "Retry an interrupted seek")
+expect(preparation.complete(cancelled, succeeded: true) == .stale, "Ignore superseded completions")
+let retry = preparation.generation
+expect(preparation.complete(retry, succeeded: false) == .fallback, "Repeated preroll failure must allow ordinary playback")
+preparation.reset()
+expect(preparation.complete(retry, succeeded: false) == .stale, "Synchronization invalidates earlier retries")
+let nextAttempt = preparation.generation
+expect(preparation.complete(nextAttempt, succeeded: false) == .retry, "A new load gets a fresh retry")
+let successfulRetry = preparation.generation
+expect(preparation.complete(successfulRetry, succeeded: true) == .ready, "A successful retry prepares playback")
