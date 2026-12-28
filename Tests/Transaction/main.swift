@@ -43,6 +43,19 @@ func replace(through last: Int) throws {
     if last == files.count { throw CocoaError(.fileWriteNoPermission) }
 }
 
+// Inject a wallpaper change between the initial ownership check and journal creation.
+let concurrent = LockScreenTransaction(videos: root, store: files[1], support: root,
+    readModule: { try new.write(to: files[1]); return module }, writeModule: { module = $0 })
+do {
+    try concurrent.perform(slot: id, replacementMovie: staged, index: old, replacementIndex: new, replacementModule: new) {
+        fatalError("Must not overwrite a concurrent selection")
+    }
+    fatalError("Expected a stale index error")
+} catch CocoaError.fileWriteFileExists {}
+let concurrentSelection = try Data(contentsOf: files[1])
+precondition(concurrentSelection == new && !concurrent.needsRecovery)
+try old.write(to: files[1])
+
 for failure in 0...files.count {
     do {
         try change.perform(slot: id, replacementMovie: staged, index: old, replacementIndex: new, replacementModule: new) { try replace(through: failure) }

@@ -176,6 +176,8 @@ struct LockScreenTransaction {
         if fm.fileExists(atPath: backup.path) { try fm.removeItem(at: backup) }
         try fm.copyItem(at: movie(slot), to: backup)
         do {
+            // Hashing and copying a long movie can outlast a System Settings edit.
+            guard try read(store) == index else { throw CocoaError(.fileWriteFileExists) }
             try JSONEncoder().encode(snapshot).write(to: pending, options: .atomic)
         } catch {
             try? fm.removeItem(at: backup)
