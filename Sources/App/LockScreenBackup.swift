@@ -15,6 +15,13 @@ struct LockScreenBackup: Codable {
         }
     }
 
+    // An orphaned backup still needs restoration even if settings lost the slot.
+    static func restoreIfPresent(from url: URL, required: Bool, restore: (Self) throws -> Void) throws -> Bool {
+        guard let state = try read(from: url, required: required) else { return false }
+        try restore(state)
+        return true
+    }
+
     static func recording(slotID: String, mediaPath: String, existing: Self?, index: Data, module: Any?) throws -> Self {
         if var existing {
             existing.slotID = slotID

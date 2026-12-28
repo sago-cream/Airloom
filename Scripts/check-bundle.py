@@ -21,9 +21,18 @@ helper = resources / 'Airloom.saver'
 assert helper.is_dir()
 assert not list(app.rglob('*.mp4')), 'User wallpaper must not ship in the app'
 assert not list(app.rglob('settings.json'))
-for executable in (app / 'Contents/MacOS/Airloom', helper / 'Contents/MacOS/ToriiSaver'):
+sparkle = app / 'Contents/Frameworks/Sparkle.framework/Versions/B'
+for executable in (
+    app / 'Contents/MacOS/Airloom',
+    helper / 'Contents/MacOS/ToriiSaver',
+    sparkle / 'Sparkle',
+    sparkle / 'Autoupdate',
+    sparkle / 'Updater.app/Contents/MacOS/Updater',
+    sparkle / 'XPCServices/Downloader.xpc/Contents/MacOS/Downloader',
+    sparkle / 'XPCServices/Installer.xpc/Contents/MacOS/Installer',
+):
     arches = subprocess.check_output(['lipo', '-archs', str(executable)], text=True).split()
-    assert set(arches) == {'arm64', 'x86_64'}, arches
+    assert set(arches) == {'arm64', 'x86_64'}, (executable, arches)
     if executable.name == 'Airloom':
         load_commands = subprocess.check_output(['otool', '-l', str(executable)], text=True)
         assert '@executable_path/../Frameworks' in load_commands

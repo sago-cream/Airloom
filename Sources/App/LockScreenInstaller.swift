@@ -123,11 +123,7 @@ enum LockScreenInstaller {
         }
     }
 
-    static func restore(required: Bool, commit: () throws -> Void) throws {
-        guard let state = try LockScreenBackup.read(from: stateURL, required: required) else {
-            try commit()
-            return
-        }
+    static func restore(_ state: LockScreenBackup, commit: () throws -> Void) throws {
         guard UUID(uuidString: state.slotID) != nil else { throw LockScreenError.invalidStore }
         let movie = baseURL.appendingPathComponent("aerials/videos/\(state.slotID).mov")
         let originalMovie = backupURL.appendingPathComponent("\(state.slotID).mov")
