@@ -101,11 +101,18 @@ final class DesktopController {
         // Window geometry has no public cross-process change notification. Poll slowly, with
         // timer coalescing, to catch resizes without Accessibility or Screen Recording access.
         visibilityTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
-            self?.refreshCoverage()
+            guard let self else { return }
+            if self.policy.screenSaverActive {
+                let visible = self.surfaces.contains { $0.window.occlusionState.contains(.visible) }
+                if self.policy.reconcileSaver(desktopVisible: visible, locked: SessionState.isLocked) {
+                    self.finishLockPlayback()
+                    self.applyPolicy()
+                }
+            }
+            self.refreshCoverage()
         }
         visibilityTimer?.tolerance = 1
         rebuildSurfaces()
-        refreshCoverage()
         if lockPlaybackActive { sampleNativeClock(after: 0.2) }
     }
 
@@ -227,6 +234,8 @@ final class DesktopController {
 
     private func rebuildSurfaces() {
         stop()
+        // A display can keep its identifier while changing its usable frame.
+        coveredScreens.removeAll()
         let posterURL = settings.posterPath.map { URL(fileURLWithPath: $0) } ?? WallpaperSettings.posterURL
         let poster = autoreleasepool { LoopingVideoView.placeholder(from: posterURL) }
         for screen in NSScreen.screens {
@@ -251,6 +260,7 @@ final class DesktopController {
             surfaces.append(Surface(window: window, video: view, screenID: displayID))
             window.orderBack(nil)
         }
+        refreshCoverage()
         applyPolicy()
     }
 

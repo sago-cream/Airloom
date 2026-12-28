@@ -115,3 +115,20 @@ let photos = after["Displays"] as? [String: [String: String]]
 expect(photos?["left"]?["Type"] == "left-photo", "Restore the secondary display's own wallpaper")
 expect(photos?["right"]?["Type"] == "later-photo", "Keep a later choice on the other display")
 print("Multi-display coverage, preferences and restore tests passed")
+
+var missedStop = PlaybackPolicy()
+missedStop.screenSaverActive = true
+expect(!missedStop.reconcileSaver(desktopVisible: false, locked: false), "An occluded desktop cannot disprove a saver")
+expect(!missedStop.reconcileSaver(desktopVisible: true, locked: true), "Do not resume behind the lock")
+missedStop.screenSleeping = true
+expect(!missedStop.reconcileSaver(desktopVisible: true, locked: false), "Wait until wake")
+missedStop.screenSleeping = false
+missedStop.userPaused = true
+expect(!missedStop.reconcileSaver(desktopVisible: true, locked: false), "A single sample during fade is inconclusive")
+expect(missedStop.reconcileSaver(desktopVisible: true, locked: false), "Recover from a missed stop")
+expect(!missedStop.shouldAnimate(visible: true, nativeLockScreen: false), "Preserve manual pause")
+missedStop.userPaused = false
+expect(missedStop.shouldAnimate(visible: true, nativeLockScreen: false), "Recovered desktop can resume")
+
+let enlarged = CGRect(origin: desktop.origin, size: CGSize(width: desktop.width + 200, height: desktop.height))
+expect(!WindowCoverage.isCovered(enlarged, by: [desktop]), "A formerly maximized window can expose the resized desktop")
