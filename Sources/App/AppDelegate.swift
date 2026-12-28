@@ -200,16 +200,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
+                let changed: Bool
                 if enabled {
                     updated = try await LockScreenInstaller.install(settings: updated)
+                    changed = true
                 } else {
                     let required = updated.lockScreenSlotID != nil
                     updated.lockScreenSlotID = nil
-                    try LockScreenInstaller.restore(required: required) { try updated.save() }
+                    changed = try LockScreenBackup.restoreIfPresent(from: LockScreenInstaller.stateURL, required: required) { state in
+                        try LockScreenInstaller.restore(state) { try updated.save() }
+                    }
                 }
-                self.settings = updated
-                self.controller?.update(settings: updated)
-                if !self.sessionLocked { LockScreenInstaller.reload(includeAgent: true) }
+                if changed {
+                    self.settings = updated
+                    self.controller?.update(settings: updated)
+                    if !self.sessionLocked { LockScreenInstaller.reload(includeAgent: true) }
+                }
             } catch {
                 self.lockScreenError = error.localizedDescription
                 self.showError(error.localizedDescription)
