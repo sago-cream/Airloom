@@ -58,6 +58,15 @@ do {
     fatalError("Expected recovery failure")
 } catch CocoaError.fileWriteNoPermission {}
 denyRollback = false
+// An uninspectable movie must leave rollback inputs available for another restart.
+try fm.removeItem(at: files[0])
+try fm.createDirectory(at: files[0], withIntermediateDirectories: false)
+do {
+    try change.recover()
+    fatalError("Unexpected movie type must not discard recovery inputs")
+} catch CocoaError.fileReadUnknown {}
+precondition(change.needsRecovery && fm.fileExists(atPath: root.appendingPathComponent("pending-lock-movie.mov").path))
+try fm.removeItem(at: files[0])
 let later = try index("external", "after")
 let externalMovie = Data("user movie".utf8)
 try externalMovie.write(to: files[0], options: .atomic)
@@ -79,4 +88,13 @@ try check(old)
 try change.perform(slot: id, replacementMovie: staged, index: old, replacementIndex: new, replacementModule: new) { try replace(through: files.count + 1) }
 try change.recover()
 try check(new)
+// Existing pending records must still decode and roll back on upgrade.
+let legacy: [String: Any] = ["slot": id, "index": old.base64EncodedString(),
+                             "replacementIndex": new.base64EncodedString(),
+                             "state": old.base64EncodedString(), "settings": old.base64EncodedString(),
+                             "module": old.base64EncodedString(), "replacementModule": new.base64EncodedString()]
+try old.write(to: root.appendingPathComponent("pending-lock-movie.mov"))
+try JSONSerialization.data(withJSONObject: legacy).write(to: root.appendingPathComponent("pending-lock-change.json"))
+try change.recover()
+try check(old)
 print("Wallpaper transaction tests passed")

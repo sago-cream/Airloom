@@ -121,14 +121,10 @@ struct LockScreenTransaction {
         let temp = support.appendingPathComponent("pending-lock-restore.tmp")
         try discardStage(temp)
         defer { try? fm.removeItem(at: temp) }
-        if let expected = snapshot.replacementDigest {
-            if fm.fileExists(atPath: target.path), try digest(target) == expected {
-                try fm.copyItem(at: backup, to: temp)
-                _ = try fm.replaceItemAt(target, withItemAt: temp)
-            }
-        } else {
-            // Legacy journals have no replacement fingerprint.
-            try fm.copyItem(at: backup, to: temp)
+        // Stage the backup before checking ownership to minimize the interval
+        // between inspecting the live movie and replacing it.
+        try fm.copyItem(at: backup, to: temp)
+        if try ownsMovie(target, expected: snapshot.replacementDigest) {
             _ = try fm.replaceItemAt(target, withItemAt: temp)
         }
         try rollbackIndex(snapshot)
@@ -139,6 +135,23 @@ struct LockScreenTransaction {
             try writeModule(snapshot.module)
         }
         try finish()
+    }
+
+    private func ownsMovie(_ target: URL, expected: Data?) throws -> Bool {
+        // Legacy journals predate fingerprints and must remain recoverable.
+        guard let expected else { return true }
+        do {
+            let attributes = try fm.attributesOfItem(atPath: target.path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular else {
+                throw CocoaError(.fileReadUnknown)
+            }
+            let matches = try digest(target) == expected
+            let after = try fm.attributesOfItem(atPath: target.path)
+            guard (attributes as NSDictionary).isEqual(after) else { throw CocoaError(.fileReadUnknown) }
+            return matches
+        } catch CocoaError.fileReadNoSuchFile {
+            return false
+        }
     }
 
     private func sameModule(_ lhs: Data?, _ rhs: Data?) -> Bool {
