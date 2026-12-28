@@ -74,6 +74,7 @@ Video import and wallpaper processing happen on your Mac. Airloom does not uploa
 - **Lock-screen animation is unavailable:** Confirm macOS 26 or later and download an aerial in System Settings before enabling it.
 - **A macOS update replaced the wallpaper:** Re-enable **Animate Lock Screen** to prepare the slot again.
 - **Homebrew installed an older release:** Choose **Check for Updates…**, or run `brew update` followed by `brew upgrade --cask sago-cream/tap/airloom`.
+- **Airloom disappeared from Screen Saver after a Homebrew upgrade or reinstall.** Homebrew can remove the helper while leaving your imported video in place. If `~/Library/Screen Savers/Torii.saver` is missing, choose **Show Package Contents** on Airloom.app in Finder. Copy (don’t move) `Contents/Resources/Airloom.saver` into `~/Library/Screen Savers/` and rename the copy to `Torii.saver`. Reopen System Settings and select Airloom again. The helper reads your existing wallpaper settings.
 - **An existing Torii installation is present:** Airloom retains its settings and imported wallpaper. Quit Torii before opening Airloom so only one copy runs.
 
 Before uninstalling, turn off **Animate Lock Screen** to restore the original wallpaper, then quit Airloom:
