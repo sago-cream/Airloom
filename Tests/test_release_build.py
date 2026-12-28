@@ -14,7 +14,7 @@ class ReleaseBuildTests(unittest.TestCase):
             (root / "Scripts/release.sh").write_bytes(Path("Scripts/release.sh").read_bytes())
             (root / "VERSION").write_text("1.0.3\n")
             env = dict(PATH="/usr/bin:/bin", GITHUB_ACTIONS="true", GITHUB_RUN_NUMBER="1",
-                       RELEASE_TAG="v1.0.3", APPLE_TEAM_ID="fixture", NOTARY_PROFILE="fixture",
+                       RELEASE_TAG="v1.0.3", APPLE_TEAM_ID="FIXTURE123", NOTARY_PROFILE="fixture",
                        SPARKLE_PRIVATE_KEY_FILE="unused", CODE_SIGN_IDENTITY="Developer ID Application: fixture")
             fixture = """
 git() {
@@ -35,4 +35,6 @@ source Scripts/release.sh submit
             full = run("false")
             self.assertEqual(full.returncode, 0, full.stderr)
             self.assertEqual(full.stdout.strip(), "38")
-            self.assertNotEqual(run("true").returncode, 0)
+            shallow = run("true")
+            self.assertNotEqual(shallow.returncode, 0)
+            self.assertIn("Full history required", shallow.stderr)
