@@ -68,7 +68,7 @@ let before: [String: Any] = ["SystemDefault": ["Type": "original"], "AllSpacesAn
     "Displays": ["display": ["Type": "original"]], "keep": "space metadata"]], "unknown": "preserve"]
 let slot = "C7AD3D0A-7EDF-412C-A237-B3C9D27381A1"
 let selected = try AerialConfiguration.selecting(slot, in: before)
-expect(AerialConfiguration.assetID(in: selected["SystemDefault"]) == slot, "The native aerial must be selected")
+expect(AerialConfiguration.linkedAssetID(in: selected["SystemDefault"]) == slot, "The native aerial must be selected")
 expect(selected["unknown"] as? String == "preserve", "Unknown wallpaper fields must survive")
 let selectedSpaces = selected["Spaces"] as! [String: [String: Any]]
 expect(selectedSpaces["space"]?["keep"] as? String == "space metadata", "Space metadata must survive")
@@ -107,13 +107,34 @@ expect(saved.previousDesktopImages == preferences.previousDesktopImages, "Keep e
 let originals = ["Displays": ["left": ["Type": "left-photo"], "right": ["Type": "right-photo"]]]
 var active = try AerialConfiguration.selecting(slot, in: originals)
 var displays = active["Displays"] as! [String: Any]
-expect(AerialConfiguration.assetID(in: displays["left"]) == slot, "The secondary display must use the aerial")
+expect(AerialConfiguration.linkedAssetID(in: displays["left"]) == slot, "The secondary display must use the aerial")
 displays["right"] = ["Type": "later-photo"]
 active["Displays"] = displays
 let after = AerialConfiguration.restoring(originals, in: active, slotID: slot)
 let photos = after["Displays"] as? [String: [String: String]]
 expect(photos?["left"]?["Type"] == "left-photo", "Restore the secondary display's own wallpaper")
 expect(photos?["right"]?["Type"] == "later-photo", "Keep a later choice on the other display")
+// A user can unlink desktop and idle while leaving our aerial on either side.
+let aerial = selected["SystemDefault"] as! [String: Any]
+let section = aerial["Linked"] as! [String: Any]
+let photo = ["Content": ["Choices": [["Provider": "photo"]]]]
+let split: [String: Any] = ["Type": "individual", "Desktop": photo, "Idle": section]
+let inverse: [String: Any] = ["Type": "individual", "Desktop": section, "Idle": photo]
+let content = section["Content"] as! [String: Any]
+let choices = content["Choices"] as! [[String: Any]]
+var mixed = aerial
+mixed["Linked"] = ["Content": ["Choices": choices + [["Provider": "photo"]]]]
+let reconnected: [String: Any] = [
+    "Displays": ["left": aerial, "right": split],
+    "Spaces": ["new": ["Default": inverse, "Displays": ["right": mixed]]]
+]
+var expectedReconnect = reconnected
+expectedReconnect["Displays"] = ["left": ["Type": "left-photo"], "right": split]
+let reconnect = AerialConfiguration.restoring(originals, in: reconnected, slotID: slot)
+expect((reconnect as NSDictionary).isEqual(expectedReconnect), "Only the unchanged linked aerial belongs to Airloom")
+let duplicate = AerialConfiguration.restoring(originals, in: reconnect, slotID: slot)
+expect((duplicate as NSDictionary).isEqual(expectedReconnect), "Repeated restore must preserve the same choices")
+
 print("Multi-display coverage, preferences and restore tests passed")
 
 var missedStop = PlaybackPolicy()
