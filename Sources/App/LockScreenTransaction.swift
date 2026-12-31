@@ -20,6 +20,7 @@ struct LockScreenTransaction {
         let replacementModule: Data?
         // Absent in journals written before movie ownership was recorded.
         let replacementDigest: Data?
+        var legacyMovieRestored: Bool?
     }
 
     private let fm = FileManager.default
@@ -115,17 +116,23 @@ struct LockScreenTransaction {
     func recover() throws {
         try discardStage(stagedMovie)
         guard let data = try read(pending) else { return }
-        let snapshot = try JSONDecoder().decode(Snapshot.self, from: data)
+        var snapshot = try JSONDecoder().decode(Snapshot.self, from: data)
         let target = try movie(snapshot.slot)
         // A fixed private staging path is reclaimable after a second crash.
         let temp = support.appendingPathComponent("pending-lock-restore.tmp")
         try discardStage(temp)
         defer { try? fm.removeItem(at: temp) }
-        // Stage the backup before checking ownership to minimize the interval
-        // between inspecting the live movie and replacing it.
-        try fm.copyItem(at: backup, to: temp)
-        if try ownsMovie(target, expected: snapshot.replacementDigest) {
-            _ = try fm.replaceItemAt(target, withItemAt: temp)
+        if snapshot.replacementDigest != nil || snapshot.legacyMovieRestored != true {
+            try fm.copyItem(at: backup, to: temp)
+            if try ownsMovie(target, expected: snapshot.replacementDigest) {
+                _ = try fm.replaceItemAt(target, withItemAt: temp)
+                // Legacy records cannot distinguish a later user movie on retry.
+                // Checkpoint this step before any subsequent rollback can fail.
+                if snapshot.replacementDigest == nil {
+                    snapshot.legacyMovieRestored = true
+                    try JSONEncoder().encode(snapshot).write(to: pending, options: .atomic)
+                }
+            }
         }
         try rollbackIndex(snapshot)
         try restore(snapshot.state, to: state)

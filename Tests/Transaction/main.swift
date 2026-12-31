@@ -110,4 +110,26 @@ try old.write(to: root.appendingPathComponent("pending-lock-movie.mov"))
 try JSONSerialization.data(withJSONObject: legacy).write(to: root.appendingPathComponent("pending-lock-change.json"))
 try change.recover()
 try check(old)
+// A second restart must not replay an already completed legacy movie restore.
+try new.write(to: files[0])
+try new.write(to: files[1])
+module = new
+try old.write(to: root.appendingPathComponent("pending-lock-movie.mov"))
+try JSONSerialization.data(withJSONObject: legacy).write(to: root.appendingPathComponent("pending-lock-change.json"))
+denyRollback = true
+do {
+    try change.recover()
+    fatalError("Expected legacy module rollback to fail")
+} catch CocoaError.fileWriteNoPermission {}
+let firstRestore = try Data(contentsOf: files[0])
+precondition(firstRestore == old && change.needsRecovery)
+denyRollback = false
+try externalMovie.write(to: files[0], options: .atomic)
+try later.write(to: files[1])
+try change.recover()
+try change.recover()
+let retriedMovie = try Data(contentsOf: files[0])
+let retriedIndex = try PropertyListSerialization.propertyList(from: Data(contentsOf: files[1]), format: nil) as! NSDictionary
+precondition(retriedIndex.isEqual(expected) && module == old && !change.needsRecovery)
+precondition(retriedMovie == externalMovie, "Legacy retry replaced a newer movie")
 print("Wallpaper transaction tests passed")
