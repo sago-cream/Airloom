@@ -29,26 +29,27 @@ enum AerialConfiguration {
         return result
     }
 
-    static func assetID(in entry: Any?) -> String? {
-        guard let entry = entry as? [String: Any] else { return nil }
-        for key in ["Linked", "Desktop", "Idle"] {
-            guard let section = entry[key] as? [String: Any],
-                  let content = section["Content"] as? [String: Any],
-                  let choices = content["Choices"] as? [[String: Any]],
-                  let choice = choices.first,
-                  choice["Provider"] as? String == "com.apple.wallpaper.choice.aerials",
-                  let data = choice["Configuration"] as? Data,
-                  let configuration = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-                  let id = configuration["assetID"] as? String else { continue }
-            return id
-        }
-        return nil
+    // Only claim the single linked choice we install. A split wallpaper or a
+    // rotation can still contain our slot alongside a newer user selection.
+    static func linkedAssetID(in entry: Any?) -> String? {
+        guard let entry = entry as? [String: Any],
+              entry["Type"] as? String == "linked",
+              entry["Desktop"] == nil, entry["Idle"] == nil,
+              let section = entry["Linked"] as? [String: Any],
+              let content = section["Content"] as? [String: Any],
+              let choices = content["Choices"] as? [[String: Any]], choices.count == 1,
+              let choice = choices.first,
+              choice["Provider"] as? String == "com.apple.wallpaper.choice.aerials",
+              let data = choice["Configuration"] as? Data,
+              let configuration = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        else { return nil }
+        return configuration["assetID"] as? String
     }
 
     static func restoring(_ original: [String: Any], in current: [String: Any], slotID: String) -> [String: Any] {
         var result = current
         func restored(_ entry: Any?, previous: Any?) -> Any? {
-            assetID(in: entry) == slotID ? (previous ?? original["SystemDefault"]) : entry
+            linkedAssetID(in: entry) == slotID ? (previous ?? original["SystemDefault"]) : entry
         }
         for key in ["SystemDefault", "AllSpacesAndDisplays"] {
             result[key] = restored(result[key], previous: original[key])
